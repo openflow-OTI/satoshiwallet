@@ -117,3 +117,25 @@ export async function fetchUsdPrice() {
   }
   return providerError();
 }
+
+/** Sends a signed raw transaction to the public Bitcoin network and returns its txid. */
+export async function broadcastRawTransaction(network: BitcoinNetwork, txHex: string) {
+  for (const base of chainApiBases(network)) {
+    try {
+      const upstream = await fetch(`${base}/tx`, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: txHex,
+        signal: AbortSignal.timeout(15_000),
+      });
+      const body = (await upstream.text()).trim();
+      if (upstream.ok) return new Response(body, { headers: { "Content-Type": "text/plain" } });
+      if (upstream.status === 400) {
+        return jsonError(`The Bitcoin network rejected this transaction: ${body.slice(0, 200)}`);
+      }
+    } catch {
+      // Try the next public provider.
+    }
+  }
+  return providerError();
+}

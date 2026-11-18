@@ -17,8 +17,10 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as WalletsRouteImport } from './routes/wallets'
 import { Route as ApiHealthzRouteImport } from './routes/api/healthz'
 import { Route as ApiBitcoinPricesRouteImport } from './routes/api/bitcoin/prices'
+import { Route as ApiBitcoinNetworkTxRouteImport } from './routes/api/bitcoin/$network/tx'
 import { Route as ApiBitcoinNetworkAddressAddressRouteImport } from './routes/api/bitcoin/$network/address/$address'
 import { Route as ApiBitcoinNetworkAddressAddressTxsRouteImport } from './routes/api/bitcoin/$network/address/$address/txs'
+import { Route as ApiBitcoinNetworkAddressAddressUtxoRouteImport } from './routes/api/bitcoin/$network/address/$address/utxo'
 import { Route as ApiBitcoinNetworkBlocksTipHeightRouteImport } from './routes/api/bitcoin/$network/blocks/tip/height'
 import { Route as ApiBitcoinNetworkV1FeesRecommendedRouteImport } from './routes/api/bitcoin/$network/v1/fees/recommended'
 import { Route as ApiBitcoinNetworkAddressAddressTxsChainAfterTxidRouteImport } from './routes/api/bitcoin/$network/address/$address/txs/chain/$afterTxid'
@@ -63,6 +65,11 @@ const ApiBitcoinPricesRoute = ApiBitcoinPricesRouteImport.update({
   path: '/api/bitcoin/prices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBitcoinNetworkTxRoute = ApiBitcoinNetworkTxRouteImport.update({
+  id: '/api/bitcoin/$network/tx',
+  path: '/api/bitcoin/$network/tx',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBitcoinNetworkAddressAddressRoute =
   ApiBitcoinNetworkAddressAddressRouteImport.update({
     id: '/api/bitcoin/$network/address/$address',
@@ -73,6 +80,12 @@ const ApiBitcoinNetworkAddressAddressTxsRoute =
   ApiBitcoinNetworkAddressAddressTxsRouteImport.update({
     id: '/txs',
     path: '/txs',
+    getParentRoute: () => ApiBitcoinNetworkAddressAddressRoute,
+  } as any)
+const ApiBitcoinNetworkAddressAddressUtxoRoute =
+  ApiBitcoinNetworkAddressAddressUtxoRouteImport.update({
+    id: '/utxo',
+    path: '/utxo',
     getParentRoute: () => ApiBitcoinNetworkAddressAddressRoute,
   } as any)
 const ApiBitcoinNetworkBlocksTipHeightRoute =
@@ -103,8 +116,10 @@ export interface FileRoutesByFullPath {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
+  '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
+  '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
   '/api/bitcoin/$network/v1/fees/recommended': typeof ApiBitcoinNetworkV1FeesRecommendedRoute
   '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid': typeof ApiBitcoinNetworkAddressAddressTxsChainAfterTxidRoute
@@ -118,8 +133,10 @@ export interface FileRoutesByTo {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
+  '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
+  '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
   '/api/bitcoin/$network/v1/fees/recommended': typeof ApiBitcoinNetworkV1FeesRecommendedRoute
   '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid': typeof ApiBitcoinNetworkAddressAddressTxsChainAfterTxidRoute
@@ -134,8 +151,10 @@ export interface FileRoutesById {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
+  '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
+  '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
   '/api/bitcoin/$network/v1/fees/recommended': typeof ApiBitcoinNetworkV1FeesRecommendedRoute
   '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid': typeof ApiBitcoinNetworkAddressAddressTxsChainAfterTxidRoute
@@ -151,8 +170,10 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/prices'
+    | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
     | '/api/bitcoin/$network/address/$address/txs'
+    | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
     | '/api/bitcoin/$network/v1/fees/recommended'
     | '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid'
@@ -166,8 +187,10 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/prices'
+    | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
     | '/api/bitcoin/$network/address/$address/txs'
+    | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
     | '/api/bitcoin/$network/v1/fees/recommended'
     | '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid'
@@ -181,8 +204,10 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/prices'
+    | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
     | '/api/bitcoin/$network/address/$address/txs'
+    | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
     | '/api/bitcoin/$network/v1/fees/recommended'
     | '/api/bitcoin/$network/address/$address/txs/chain/$afterTxid'
@@ -197,6 +222,7 @@ export interface RootRouteChildren {
   WalletsRoute: typeof WalletsRoute
   ApiHealthzRoute: typeof ApiHealthzRoute
   ApiBitcoinPricesRoute: typeof ApiBitcoinPricesRoute
+  ApiBitcoinNetworkTxRoute: typeof ApiBitcoinNetworkTxRoute
   ApiBitcoinNetworkAddressAddressRoute: typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
   ApiBitcoinNetworkBlocksTipHeightRoute: typeof ApiBitcoinNetworkBlocksTipHeightRoute
   ApiBitcoinNetworkV1FeesRecommendedRoute: typeof ApiBitcoinNetworkV1FeesRecommendedRoute
@@ -260,6 +286,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBitcoinPricesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bitcoin/$network/tx': {
+      id: '/api/bitcoin/$network/tx'
+      path: '/api/bitcoin/$network/tx'
+      fullPath: '/api/bitcoin/$network/tx'
+      preLoaderRoute: typeof ApiBitcoinNetworkTxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/bitcoin/$network/address/$address': {
       id: '/api/bitcoin/$network/address/$address'
       path: '/api/bitcoin/$network/address/$address'
@@ -272,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/txs'
       fullPath: '/api/bitcoin/$network/address/$address/txs'
       preLoaderRoute: typeof ApiBitcoinNetworkAddressAddressTxsRouteImport
+      parentRoute: typeof ApiBitcoinNetworkAddressAddressRoute
+    }
+    '/api/bitcoin/$network/address/$address/utxo': {
+      id: '/api/bitcoin/$network/address/$address/utxo'
+      path: '/utxo'
+      fullPath: '/api/bitcoin/$network/address/$address/utxo'
+      preLoaderRoute: typeof ApiBitcoinNetworkAddressAddressUtxoRouteImport
       parentRoute: typeof ApiBitcoinNetworkAddressAddressRoute
     }
     '/api/bitcoin/$network/blocks/tip/height': {
@@ -315,12 +355,15 @@ const ApiBitcoinNetworkAddressAddressTxsRouteWithChildren =
 
 interface ApiBitcoinNetworkAddressAddressRouteChildren {
   ApiBitcoinNetworkAddressAddressTxsRoute: typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
+  ApiBitcoinNetworkAddressAddressUtxoRoute: typeof ApiBitcoinNetworkAddressAddressUtxoRoute
 }
 
 const ApiBitcoinNetworkAddressAddressRouteChildren: ApiBitcoinNetworkAddressAddressRouteChildren =
   {
     ApiBitcoinNetworkAddressAddressTxsRoute:
       ApiBitcoinNetworkAddressAddressTxsRouteWithChildren,
+    ApiBitcoinNetworkAddressAddressUtxoRoute:
+      ApiBitcoinNetworkAddressAddressUtxoRoute,
   }
 
 const ApiBitcoinNetworkAddressAddressRouteWithChildren =
@@ -337,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   WalletsRoute: WalletsRoute,
   ApiHealthzRoute: ApiHealthzRoute,
   ApiBitcoinPricesRoute: ApiBitcoinPricesRoute,
+  ApiBitcoinNetworkTxRoute: ApiBitcoinNetworkTxRoute,
   ApiBitcoinNetworkAddressAddressRoute:
     ApiBitcoinNetworkAddressAddressRouteWithChildren,
   ApiBitcoinNetworkBlocksTipHeightRoute: ApiBitcoinNetworkBlocksTipHeightRoute,
