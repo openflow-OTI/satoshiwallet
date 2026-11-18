@@ -1,0 +1,72 @@
+[
+  {
+    "capability": "code",
+    "source": "artifacts/satoshi-wallet (React + Vite SPA)",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "Runs on all six pages (mobile + desktop checked)"
+  },
+  {
+    "capability": "api",
+    "source": "artifacts/api-server (Express /api/bitcoin/* proxy, /api/healthz)",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "All /api/bitcoin/* routes and /api/healthz return live data"
+  },
+  {
+    "capability": "schema",
+    "source": "lib/db (Drizzle, empty schema)",
+    "outcome": "none",
+    "status": "verified",
+    "next_action": "No tables defined; nothing to migrate"
+  },
+  {
+    "capability": "records",
+    "source": "none",
+    "outcome": "none",
+    "status": "verified",
+    "next_action": "Wallets and preferences live in browser localStorage only"
+  },
+  {
+    "capability": "auth",
+    "source": "none",
+    "outcome": "none",
+    "status": "verified",
+    "next_action": "App has no login"
+  },
+  {
+    "capability": "external_providers",
+    "source": "mempool.space, blockstream.info, coinbase, coingecko (public, no keys); UniSat browser extension",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "Price, block height, fees, balance and history load live; UniSat signing needs the browser extension (not testable headless)"
+  },
+  {
+    "capability": "secrets",
+    "source": "none required",
+    "outcome": "none",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "pwa",
+    "source": "public/manifest.webmanifest, sw.js, icons",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "Manifest, icons and service worker copied; worker registers in production only"
+  },
+  {
+    "capability": "mockup-sandbox",
+    "source": "artifacts/mockup-sandbox (Replit design tool)",
+    "outcome": "drop",
+    "status": "accepted",
+    "next_action": "Replit-only dev tooling, not part of the app"
+  },
+  {
+    "capability": "verification",
+    "source": "-",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "Build OK, routing test passes, import-wallet flow checked in browser"
+  }
+]

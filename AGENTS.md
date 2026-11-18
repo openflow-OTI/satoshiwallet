@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The imported Satoshi Wallet UI (`src/app/App.tsx`) is kept byte-for-byte from the Replit source except import paths; it is rendered once in `__root.tsx` inside `<ClientOnly>` because it reads localStorage during render. Why: the user asked that their app not be changed.
+- `src/lib/router-compat.tsx` provides wouter's `Link`/`Route`/`Switch`/`useLocation` on top of TanStack Router; page route files only supply `head()` and render null. Why: keeps App.tsx unchanged while TanStack Router stays the only router.
+- Bitcoin data is proxied through server routes under `src/routes/api/bitcoin/*` (helpers in `src/lib/bitcoin-proxy.ts`), keeping the original Express paths. Why: the browser code calls these exact URLs.
+- `tsconfig.json` disables `noImplicitOverride` and `noUncheckedIndexedAccess` to match the original project's compiler settings. Why: the imported code was written against those settings.
