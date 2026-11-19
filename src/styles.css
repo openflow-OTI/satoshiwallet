@@ -1013,3 +1013,13 @@ body,.app-shell { font-size:14px; }
 @media(max-width:700px) {
   .transaction-value .amount-sent { font-size:12px;padding:2px; }
 }
+
+/* Create / import wallet window */
+.wallet-choice-list { display:grid;gap:10px;margin:4px 0 18px; }
+.wallet-choice-list .wallet-manager-copy strong { font-size:15px; }
+.wallet-choice-list .wallet-manager-copy small { white-space:normal;font:13px/1.45 var(--app-font-sans); }
+.phrase-grid { list-style:none;margin:4px 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px; }
+.phrase-grid li { display:flex;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid #1c2535;border-radius:10px;background:#080d16;color:#e8f4ff;font:15px var(--app-font-mono); }
+.phrase-grid li span { color:#7a8fa8;font-size:12px;min-width:16px; }
+.modal .alert-warning,.modal .privacy-consent { font-size:13px; }
+@media(max-width:700px) { .phrase-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

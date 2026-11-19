@@ -20,19 +20,19 @@ import {
   type ChainTransaction,
   type FeeEstimates,
 } from '@/lib/bitcoin';
-
-declare global {
-  interface Window {
-    unisat?: {
-      requestAccounts: () => Promise<string[]>;
-      getNetwork?: () => Promise<string>;
-      sendBitcoin: (to: string, satoshis: number, options?: { feeRate?: number }) => Promise<string>;
-    };
-  }
-}
+import {
+  buildSignedTransaction,
+  decryptSecret,
+  encryptSecret,
+  newRecoveryPhrase,
+  parseSecretInput,
+  type EncryptedSecret,
+  type KeyCandidate,
+} from '@/lib/wallet-keys';
+import { broadcastTransaction, fetchUtxos } from '@/lib/wallet-chain';
 
 type Network = 'bitcoin' | 'testnet';
-type AccessMode = 'address' | 'signing';
+type AccessMode = 'key';
 export type Wallet = {
   id: string;
   address: string;
@@ -41,6 +41,8 @@ export type Wallet = {
   network: Network;
   balanceSats: number | null;
   pendingSats: number | null;
+  /** The wallet's private key or recovery phrase, encrypted with the user's password. */
+  vault: EncryptedSecret;
 };
 export type Transaction = {
   txid: string;
@@ -67,10 +69,10 @@ function readWallets(): Wallet[] {
   try {
     const stored = localStorage.getItem('satoshi-wallets');
     if (!stored) return [];
-    return (JSON.parse(stored) as Wallet[]).map((wallet) => ({
-      ...wallet,
-      accessMode: wallet.accessMode === 'signing' ? 'signing' : 'address',
-    }));
+    // Address-only and UniSat wallets are no longer supported: keep only wallets with an encrypted key.
+    return (JSON.parse(stored) as Wallet[])
+      .filter((wallet) => Boolean(wallet.vault?.data))
+      .map((wallet) => ({ ...wallet, accessMode: 'key' as const }));
   } catch {
     return [];
   }
@@ -125,9 +127,16 @@ function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
   const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem('satoshi-selected-wallet') || '');
-  const [modal, setModal] = useState<'import' | 'create' | 'review' | 'wallet-manager' | null>(null);
+  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | null>(null);
   const [toast, setToast] = useState('');
-  const [address, setAddress] = useState('');
+  const [secretInput, setSecretInput] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [sendPassword, setSendPassword] = useState('');
+  const [pendingPhrase, setPendingPhrase] = useState('');
+  const [phraseSaved, setPhraseSaved] = useState(false);
+  const [walletError, setWalletError] = useState('');
+  const [working, setWorking] = useState(false);
   const [walletLabel, setWalletLabel] = useState('');
   const [network, setNetwork] = useState<Network>('bitcoin');
   const [amount, setAmount] = useState('');
@@ -160,7 +169,6 @@ function App() {
   const [hasMore, setHasMore] = useState(false);
   const [allowPublicLookup, setAllowPublicLookup] = useState(false);
   const [sending, setSending] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const [sentTxid, setSentTxid] = useState('');
   const [hideBalance, setHideBalance] = useState(() => localStorage.getItem('satoshi-hide-balance') === 'true');
   const selectedWallet = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0];
@@ -190,7 +198,6 @@ function App() {
   }, [modal]);
 
   const title = navItems.find((item) => item.href === location)?.label ?? 'Overview';
-  const validAddress = isValidBitcoinAddress(address, network);
 
   useEffect(() => {
     let active = true;
@@ -344,99 +351,142 @@ function App() {
     }
   }
 
-  async function connectAndSend() {
-    if (!selectedWallet || !window.unisat) {
-      setToast('Install and unlock UniSat, then retry the final signing step');
-      return;
-    }
+  async function signAndSend() {
+    if (!selectedWallet) return;
     const amountSats = Math.round(Number(amount) * 100_000_000);
     if (!Number.isSafeInteger(amountSats) || amountSats <= 0) {
       setToast('Enter a valid Bitcoin amount');
       return;
     }
+    if (!sendPassword) {
+      setToast('Enter your wallet password to send');
+      return;
+    }
     setSending(true);
     try {
-      const accounts = await window.unisat.requestAccounts();
-      const signerAddress = accounts[0];
-      if (!signerAddress) throw new Error('No Bitcoin account was returned by UniSat.');
-      const signerNetwork = await window.unisat.getNetwork?.();
-      if (signerNetwork && signerNetwork !== (selectedWallet.network === 'testnet' ? 'testnet' : 'livenet')) {
-        throw new Error('Switch UniSat to the selected Bitcoin network, then retry. No transaction was sent.');
-      }
-      if (signerAddress !== selectedWallet.address) {
-        throw new Error('The connected signer address does not match the selected wallet. No transaction was sent.');
-      }
-      const selectedFeeRate = feeEstimates
-        ? (feeRate === 'slow' ? feeEstimates.economyFee : feeRate === 'fast' ? feeEstimates.fastestFee : feeEstimates.halfHourFee)
-        : undefined;
-      const txid = await window.unisat.sendBitcoin(destination.trim(), amountSats, selectedFeeRate ? { feeRate: selectedFeeRate } : undefined);
+      const secret = await decryptSecret(selectedWallet.vault, sendPassword);
+      const fees = feeEstimates ?? await fetchFeeEstimates(selectedWallet.network);
+      const selectedFeeRate = feeRate === 'slow' ? fees.economyFee : feeRate === 'fast' ? fees.fastestFee : fees.halfHourFee;
+      const utxos = await fetchUtxos(selectedWallet.address, selectedWallet.network);
+      const signed = buildSignedTransaction({
+        secret,
+        network: selectedWallet.network,
+        fromAddress: selectedWallet.address,
+        utxos,
+        to: destination.trim(),
+        amountSats,
+        feeRate: selectedFeeRate,
+      });
+      const txid = await broadcastTransaction(signed.hex, selectedWallet.network);
       setSentTxid(txid);
+      setSendPassword('');
       setModal(null);
-      setToast('Transaction submitted by your wallet');
+      setToast('Transaction sent to the Bitcoin network');
+      setSyncTick((value) => value + 1);
       setLocation('/history');
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'The wallet did not authorize the transaction.');
+      setToast(error instanceof Error ? error.message : 'The transaction could not be sent.');
     } finally {
       setSending(false);
     }
   }
 
-  function importAddress(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validAddress || !allowPublicLookup) return;
-    const existing = wallets.find((wallet) => wallet.address === address.trim());
-    if (existing) {
-      setSelectedId(existing.id);
-      setAllowPublicLookup(false);
-      setModal(null);
-      setToast('This address is already in your wallet list');
-      return;
-    }
-    const imported: Wallet = {
-      id: `wallet-${Date.now()}`, address: address.trim(), label: walletLabel.trim() || 'Bitcoin wallet',
-      accessMode: 'address', network: address.toLowerCase().startsWith('tb1') || /^[mn2]/.test(address) ? 'testnet' : network,
-      balanceSats: null, pendingSats: null,
-    };
-    setWallets((current) => [...current, imported]);
-    setSelectedId(imported.id);
-    setAddress('');
-    setWalletLabel('');
-    setAllowPublicLookup(false);
+  function closeWalletModal() {
     setModal(null);
-    setToast('Wallet added');
+    setSecretInput('');
+    setPassword('');
+    setPasswordConfirm('');
+    setPendingPhrase('');
+    setPhraseSaved(false);
+    setWalletError('');
+    setAllowPublicLookup(false);
   }
 
-  async function connectSigner() {
-    if (!window.unisat) {
-      setToast('Install the UniSat browser extension, then connect your wallet.');
+  async function checkPassword() {
+    if (password.length < 8) return 'Use a password with at least 8 characters.';
+    if (!wallets.length) return password === passwordConfirm ? '' : 'The passwords do not match.';
+    try {
+      await decryptSecret(wallets[0].vault, password);
+      return '';
+    } catch {
+      return 'Incorrect password. Use the same password you set for your other wallets.';
+    }
+  }
+
+  async function saveWallet(candidate: KeyCandidate, message: string) {
+    const existing = wallets.find((wallet) => wallet.address === candidate.address && wallet.network === candidate.network);
+    if (existing) {
+      setSelectedId(existing.id);
+      closeWalletModal();
+      setToast('This wallet is already on this device');
       return;
     }
-    setConnecting(true);
+    const vault = await encryptSecret(candidate.secret, password);
+    const saved: Wallet = {
+      id: `wallet-${Date.now()}`, address: candidate.address, label: walletLabel.trim() || 'Bitcoin wallet',
+      accessMode: 'key', network: candidate.network, balanceSats: null, pendingSats: null, vault,
+    };
+    setWallets((current) => [...current, saved]);
+    setSelectedId(saved.id);
+    setWalletLabel('');
+    closeWalletModal();
+    setToast(message);
+  }
+
+  async function importWallet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!secretInput.trim() || !allowPublicLookup || working) return;
+    setWorking(true);
+    setWalletError('');
     try {
-      const accounts = await window.unisat.requestAccounts();
-      const account = accounts[0];
-      if (!account) throw new Error('No Bitcoin account was returned by UniSat.');
-      const signerNetwork = await window.unisat.getNetwork?.();
-      const connected: Wallet = {
-        id: `signer-${account}`,
-        address: account,
-        label: 'UniSat wallet',
-        accessMode: 'signing',
-        network: signerNetwork === 'testnet' || /^(tb1|[mn2])/.test(account) ? 'testnet' : 'bitcoin',
-        balanceSats: null,
-        pendingSats: null,
-      };
-      setWallets((current) => [
-        ...current.filter((wallet) => wallet.address !== account),
-        connected,
-      ]);
-      setSelectedId(connected.id);
-      setModal(null);
-      setToast('UniSat connected. Approve each send in UniSat.');
+      const passwordError = await checkPassword();
+      if (passwordError) throw new Error(passwordError);
+      const candidates = parseSecretInput(secretInput, network);
+      // Use the address type that already has history; default to native SegWit for unused keys.
+      let chosen = candidates[0];
+      for (const candidate of candidates) {
+        try {
+          const balance = await fetchAddressBalance(candidate.address, candidate.network);
+          if ((balance.transactionCount ?? 0) > 0) { chosen = candidate; break; }
+        } catch {
+          // Fall back to the default address if a lookup fails.
+        }
+      }
+      await saveWallet(chosen, 'Wallet imported');
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'The wallet connection was not approved.');
+      setWalletError(error instanceof Error ? error.message : 'This wallet could not be imported.');
     } finally {
-      setConnecting(false);
+      setWorking(false);
+    }
+  }
+
+  async function startCreateWallet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (working) return;
+    setWorking(true);
+    setWalletError('');
+    try {
+      const passwordError = await checkPassword();
+      if (passwordError) throw new Error(passwordError);
+      setPendingPhrase(newRecoveryPhrase());
+      setPhraseSaved(false);
+      setModal('backup');
+    } catch (error) {
+      setWalletError(error instanceof Error ? error.message : 'The wallet could not be created.');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function finishCreateWallet() {
+    if (!pendingPhrase || !phraseSaved || working) return;
+    setWorking(true);
+    try {
+      await saveWallet(parseSecretInput(pendingPhrase, network)[0], 'Wallet created');
+    } catch (error) {
+      setWalletError(error instanceof Error ? error.message : 'The wallet could not be created.');
+    } finally {
+      setWorking(false);
     }
   }
 
@@ -465,6 +515,13 @@ function App() {
 
   function openImport() { setModal('import'); }
 
+  const passwordFields = wallets.length
+    ? <div className="field"><label htmlFor="wallet-password">Wallet password</label><input id="wallet-password" type="password" className="field-input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Enter your password" /><span className="field-hint">Use the same password as your other wallets.</span></div>
+    : <>
+      <div className="field"><label htmlFor="wallet-password">Create a password</label><input id="wallet-password" type="password" className="field-input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder="At least 8 characters" /><span className="field-hint">You’ll need it to add wallets and send bitcoin. It can’t be reset, so keep your recovery phrase or private key safe.</span></div>
+      <div className="field"><label htmlFor="wallet-password-confirm">Confirm password</label><input id="wallet-password-confirm" type="password" className="field-input" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" /></div>
+    </>;
+
   return (
     <div className="app-shell">
       <aside className="side-rail" aria-label="Primary navigation">
@@ -487,7 +544,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><span>Bitcoin wallet</span><span>/</span><span className="crumb">{title}</span></div>
-          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span><button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Approve a send in UniSat to complete it.')}><CircleHelp /></button></div>
+          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span><button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Your keys are encrypted on this device. Your password is needed to send.')}><CircleHelp /></button></div>
         </header>
 
         <div className="page-wrap">
@@ -515,7 +572,7 @@ function App() {
                 </div>
                 <div className="balance-value" data-testid="text-wallet-balance">{selectedWallet?.balanceSats == null ? '—' : hideBalance ? '••••••' : displayUnit === 'sat' ? Math.round(selectedWallet.balanceSats).toLocaleString() : formatBtc(selectedWallet.balanceSats)}<span className="unit">{selectedWallet?.balanceSats == null ? 'BTC balance unavailable' : displayUnit === 'sat' ? 'sats' : 'BTC'}</span></div>
                 <div className="balance-sub balance-usd">{hideBalance ? '••••••' : formatUsd(walletUsd)} <span>approximate USD value</span></div>
-                <div className="balance-sub">{selectedWallet ? shortAddress(selectedWallet.address) : 'Import or connect a wallet to get started'}</div>
+                <div className="balance-sub">{selectedWallet ? shortAddress(selectedWallet.address) : 'Create or import a wallet to get started'}</div>
                 <div className="balance-bottom">
                   <div className="balance-stat"><span>Pending</span><strong>{formatAmount(selectedWallet?.pendingSats, displayUnit)}</strong></div>
                   <div className="balance-stat"><span>Network</span><strong>{selectedWallet?.network ?? '—'}</strong></div>
@@ -558,7 +615,7 @@ function App() {
                     <a className="txid-link" href={`${selectedWallet?.network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${transaction.txid}`} target="_blank" rel="noreferrer">Receipt {shortAddress(transaction.txid)} <ExternalLink size={12} /></a>
                   </div>
                   <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{priceUsd == null ? 'USD unavailable' : `${formatUsd(transaction.amountSats / 100_000_000 * priceUsd)} est.`}</span>{transaction.direction === 'out' && <small>Fee {formatBtc(transaction.feeSats)} BTC</small>}</div>
-                </article>)}</div> : <div className="empty-state" style={{ margin: '4px 18px 18px' }}><div className="empty-icon"><FileClock /></div><h3>{syncError ? 'Could not load transactions' : historySearch || historyFilter !== 'all' ? 'No matching transactions' : 'No transactions yet'}</h3><p>{syncError || (selectedWallet ? 'No transactions found yet.' : 'Import or connect a wallet to view transaction history.')}</p><button className="button button-secondary" onClick={() => setLocation('/wallets')}>Manage wallets</button></div>}
+                </article>)}</div> : <div className="empty-state" style={{ margin: '4px 18px 18px' }}><div className="empty-icon"><FileClock /></div><h3>{syncError ? 'Could not load transactions' : historySearch || historyFilter !== 'all' ? 'No matching transactions' : 'No transactions yet'}</h3><p>{syncError || (selectedWallet ? 'No transactions found yet.' : 'Create or import a wallet to view transaction history.')}</p><button className="button button-secondary" onClick={() => setLocation('/wallets')}>Manage wallets</button></div>}
                 {hasMore && <div className="history-load"><button className="button button-secondary" onClick={loadMoreTransactions} disabled={loadingOlder}>{loadingOlder ? 'Loading older transactions…' : 'Load earlier transactions'}</button></div>}
               </section>
               {sentTxid && <div className="notice" style={{ marginTop: 15 }}><Check /><div><strong>Transaction submitted</strong><span><a className="txid-link" href={`${selectedWallet?.network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${sentTxid}`} target="_blank" rel="noreferrer">{shortAddress(sentTxid)} <ExternalLink size={12} /></a> · Waiting for the network to confirm it.</span></div></div>}
@@ -568,10 +625,10 @@ function App() {
               <PageTitle eyebrow="Bitcoin transfer" title="Prepare a send" description="Review the recipient, amount, and network fee before approval." />
               <div className="form-layout send-layout">
                 <section className="card form-card">
-                  {!selectedWallet && <div className="notice" style={{ marginBottom: 20 }}><Info /><div><strong>No wallet selected</strong><span>Import or connect a wallet to prepare a transfer.</span></div></div>}
+                  {!selectedWallet && <div className="notice" style={{ marginBottom: 20 }}><Info /><div><strong>No wallet selected</strong><span>Create or import a wallet to prepare a transfer.</span></div></div>}
                   <div className="field"><label htmlFor="send-to">Recipient address</label><input id="send-to" className="field-input" value={destination} onChange={(e) => setDestination(e.target.value.trim())} placeholder="Paste a Bitcoin address" autoComplete="off" aria-invalid={!!destination && !isValidBitcoinAddress(destination, selectedWallet?.network ?? network)} /><span className="field-hint">{destination && !isValidBitcoinAddress(destination, selectedWallet?.network ?? network) ? 'This does not look like a Bitcoin address for the selected network.' : 'Enter the Bitcoin address you want to pay.'}</span></div>
                   <div className="field"><label htmlFor="send-amount">Amount</label><div className="input-wrap"><input id="send-amount" inputMode="decimal" className="field-input" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00000000" /><span className="input-suffix">BTC</span></div></div>
-                  <div className="field"><label>Fee priority</label><div className="radio-row">{[['slow', 'Economy', feeEstimates ? `${feeEstimates.economyFee} sat/vB` : 'Loading estimate'], ['standard', 'Standard', feeEstimates ? `${feeEstimates.halfHourFee} sat/vB` : 'Loading estimate'], ['fast', 'Priority', feeEstimates ? `${feeEstimates.fastestFee} sat/vB` : 'Loading estimate']].map(([key, label, hint]) => <button type="button" className={`fee-option ${feeRate === key ? 'selected' : ''}`} onClick={() => setFeeRate(key)} key={key}><strong>{label}</strong><small>{hint}</small></button>)}</div><span className="field-hint">Your wallet shows the final fee before you approve.</span></div>
+                  <div className="field"><label>Fee priority</label><div className="radio-row">{[['slow', 'Economy', feeEstimates ? `${feeEstimates.economyFee} sat/vB` : 'Loading estimate'], ['standard', 'Standard', feeEstimates ? `${feeEstimates.halfHourFee} sat/vB` : 'Loading estimate'], ['fast', 'Priority', feeEstimates ? `${feeEstimates.fastestFee} sat/vB` : 'Loading estimate']].map(([key, label, hint]) => <button type="button" className={`fee-option ${feeRate === key ? 'selected' : ''}`} onClick={() => setFeeRate(key)} key={key}><strong>{label}</strong><small>{hint}</small></button>)}</div><span className="field-hint">The network fee is added on top of the amount.</span></div>
                   <button className="button button-primary" disabled={!selectedWallet || !isValidBitcoinAddress(destination, selectedWallet?.network ?? network) || Number(amount) <= 0} onClick={() => { setSentTxid(''); setModal('review'); }}>Review transfer <ArrowUpRight /></button>
                 </section>
               </div>
@@ -588,7 +645,7 @@ function App() {
                   <div className="section-head"><div><h2>QR code</h2><span className="sub">Scannable Bitcoin payment address</span></div></div>
                   <div className="qr-wrap"><div className="qr-surface"><QRCodeSVG value={`bitcoin:${selectedWallet.address}`} size={208} level="M" includeMargin /></div><span>Scan to receive bitcoin</span></div>
                 </section>
-              </div> : <EmptyState icon={ArrowDownLeft} title="Connect or import a wallet" description="Your Bitcoin receive address and QR code will appear here." action={<button className="button button-primary" onClick={openImport}><Plus /> Import wallet</button>} />}
+              </div> : <EmptyState icon={ArrowDownLeft} title="Create or import a wallet" description="Your Bitcoin receive address and QR code will appear here." action={<button className="button button-primary" onClick={openImport}><Plus /> Import wallet</button>} />}
             </Route>
             <Route path="/wallets">
               <PageTitle eyebrow="Bitcoin accounts" title="Wallets" description="Manage your Bitcoin wallets.">
@@ -597,11 +654,7 @@ function App() {
               {wallets.length ? <div className="wallet-grid">{wallets.map((wallet) => <section className="card wallet-card" key={wallet.id} data-testid={`card-wallet-${wallet.id}`}>
                 <div className="wallet-avatar"><Bitcoin /></div><div className="wallet-info"><h3>{wallet.label}</h3><p title={wallet.address}>{wallet.address}</p><div className="wallet-meta"><span className="tag">{wallet.network}</span></div></div>
                 <div style={{ display: 'grid', gap: 7 }}><button className="icon-button" aria-label={`Select ${wallet.label}`} onClick={() => { setSelectedId(wallet.id); setToast(`${wallet.label} selected`); }}><Check /></button><button className="icon-button" aria-label={`Remove ${wallet.label}`} onClick={() => { if (window.confirm(`Remove “${wallet.label}” from this device? This does not affect the Bitcoin address.`)) removeWallet(wallet.id); }}><Trash2 /></button></div>
-              </section>)}</div> : <EmptyState icon={WalletIcon} title="No wallets yet" description="Import a Bitcoin address or connect UniSat to get started." action={<button className="button button-primary" onClick={openImport}><Plus /> Import wallet</button>} />}
-              <div className="divider-label" style={{ marginTop: 28 }}>Connect a wallet</div>
-              <div className="wallet-grid">
-                <section className="card wallet-card"><div className="wallet-avatar"><KeyRound /></div><div className="wallet-info"><h3>UniSat wallet</h3><p>Connect UniSat to view balances and approve transactions.</p></div><button className="button button-quiet" disabled={connecting} onClick={() => window.unisat ? void connectSigner() : setModal('create')}>{connecting ? 'Connecting…' : 'Connect UniSat'}</button></section>
-              </div>
+              </section>)}</div> : <EmptyState icon={WalletIcon} title="No wallets yet" description="Create a new wallet or import one with its private key or recovery phrase." action={<button className="button button-primary" onClick={openImport}><Plus /> Import wallet</button>} />}
             </Route>
             <Route path="/settings">
               <PageTitle eyebrow="Your preferences" title="Settings" description="Tune display and network preferences on this device." />
@@ -613,13 +666,13 @@ function App() {
               </section>
               <section className="card settings-section">
                 <div className="section-head"><div><h2>Network</h2><span className="sub">Bitcoin chain information</span></div><Radio size={16} color="#8bda9d" /></div>
-                <div className="setting-row"><div><strong>Bitcoin chain data</strong><span>{selectedWallet ? 'Live chain data from mempool.space.' : 'Import or connect a wallet to load Bitcoin activity.'}</span></div><span className={`status-pill ${tipHeight ? '' : 'status-muted'}`}>{tipHeight ? `Block ${tipHeight.toLocaleString()}` : 'Not synced'}</span></div>
+                <div className="setting-row"><div><strong>Bitcoin chain data</strong><span>{selectedWallet ? 'Live chain data from mempool.space.' : 'Create or import a wallet to load Bitcoin activity.'}</span></div><span className={`status-pill ${tipHeight ? '' : 'status-muted'}`}>{tipHeight ? `Block ${tipHeight.toLocaleString()}` : 'Not synced'}</span></div>
                 <div className="setting-row"><div><strong>Testnet visibility</strong><span>Show testnet as a selectable import network.</span></div><button className={`toggle ${settings.testnet ? 'on' : ''}`} aria-label="Toggle testnet visibility" aria-pressed={settings.testnet} onClick={() => setSettings({ ...settings, testnet: !settings.testnet })} /></div>
                 <div className="setting-row"><div><strong>Exchange rates</strong><span>USD values use the current BTC exchange rate.</span></div><span className={`status-pill ${priceUsd ? '' : 'status-muted'}`}>{priceUsd ? formatUsd(priceUsd) : 'Unavailable'}</span></div>
               </section>
               <section className="card settings-section">
                 <div className="section-head"><div><h2>Security & privacy</h2><span className="sub">Keep custody in your hands</span></div><ShieldCheck size={17} color="#8bda9d" /></div>
-                <div className="setting-row"><div><strong>Local wallet references</strong><span>Stored in this browser only. Clearing site data removes saved references.</span></div><span className="status-pill">On device</span></div>
+                <div className="setting-row"><div><strong>Encrypted wallet keys</strong><span>Stored in this browser only and locked with your password. Clearing site data removes them, so keep your recovery phrase or private key safe.</span></div><span className="status-pill">On device</span></div>
               </section>
             </Route>
             <Route component={NotFound} />
@@ -657,26 +710,64 @@ function App() {
         </section>
       </div>}
 
-      {modal === 'import' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+      {modal === 'import' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeWalletModal(); }}>
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
-        <div className="modal-header"><div><h2 id="import-title">Import wallet</h2><p>Balances and transactions update from the Bitcoin network.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
-          <form onSubmit={importAddress}>
+          <div className="modal-header"><div><h2 id="import-title">Import wallet</h2><p>Create a new Bitcoin wallet or import one you already have.</p></div><button className="icon-button" onClick={closeWalletModal} aria-label="Close dialog"><X /></button></div>
+          <div className="wallet-choice-list">
+            <button type="button" className="wallet-manager-wallet" onClick={() => { setWalletError(''); setModal('create'); }}>
+              <span className="wallet-manager-mark"><Plus /></span>
+              <span className="wallet-manager-copy"><strong>Create new wallet</strong><small>Get a new Bitcoin wallet with a 12-word recovery phrase.</small></span>
+            </button>
+            <button type="button" className="wallet-manager-wallet" onClick={() => { setWalletError(''); setModal('import-key'); }}>
+              <span className="wallet-manager-mark"><KeyRound /></span>
+              <span className="wallet-manager-copy"><strong>Import existing wallet</strong><small>Use a private key or a 12/24-word recovery phrase.</small></span>
+            </button>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" onClick={closeWalletModal}>Cancel</button></div>
+        </section>
+      </div>}
+
+      {modal === 'import-key' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeWalletModal(); }}>
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="import-key-title">
+        <div className="modal-header"><div><h2 id="import-key-title">Import wallet</h2><p>Balances and transactions update from the Bitcoin network.</p></div><button className="icon-button" onClick={closeWalletModal} aria-label="Close dialog"><X /></button></div>
+          <form onSubmit={importWallet}>
             <div className="field"><label htmlFor="wallet-label">Wallet label</label><input id="wallet-label" className="field-input" value={walletLabel} onChange={(e) => setWalletLabel(e.target.value)} placeholder="e.g. Cold storage" maxLength={36} /></div>
-            <div className="field"><label htmlFor="wallet-address">Bitcoin address</label><textarea id="wallet-address" className="field-input" value={address} onChange={(e) => setAddress(e.target.value.trim())} placeholder="bc1…" rows={3} autoComplete="off" style={{ resize: 'vertical', lineHeight: 1.6 }} /><span className="field-hint">Supports legacy, SegWit, and Bech32 Bitcoin addresses.</span></div>
+            <div className="field"><label htmlFor="wallet-secret">Private key</label><textarea id="wallet-secret" className="field-input" value={secretInput} onChange={(e) => setSecretInput(e.target.value)} placeholder="Private key or 12/24-word recovery phrase" rows={3} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} style={{ resize: 'vertical', lineHeight: 1.6 }} /><span className="field-hint">Supports private keys (WIF) and 12 or 24-word recovery phrases. Your key is encrypted and stays on this device.</span></div>
             <div className="field"><label htmlFor="wallet-network">Network</label><select id="wallet-network" className="field-select" value={network} onChange={(e) => setNetwork(e.target.value as Network)}><option value="bitcoin">Bitcoin mainnet</option><option value="testnet">Bitcoin testnet</option></select></div>
-            <label className="privacy-consent"><input type="checkbox" checked={allowPublicLookup} onChange={(event) => setAllowPublicLookup(event.target.checked)} /><span>I understand this public address will be sent to mempool.space to look up its balance and on-chain transactions.</span></label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" onClick={() => { setModal(null); setAllowPublicLookup(false); }}>Cancel</button><button type="submit" className="button button-primary" disabled={!validAddress || !allowPublicLookup}><Plus /> Import wallet</button></div>
+            {passwordFields}
+            <label className="privacy-consent"><input type="checkbox" checked={allowPublicLookup} onChange={(event) => setAllowPublicLookup(event.target.checked)} /><span>I understand this wallet’s public address will be sent to mempool.space to look up its balance and on-chain transactions.</span></label>
+            {walletError && <div className="alert-warning" role="alert">{walletError}</div>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" onClick={closeWalletModal}>Cancel</button><button type="submit" className="button button-primary" disabled={!secretInput.trim() || !allowPublicLookup || working}><Plus /> {working ? 'Importing…' : 'Import wallet'}</button></div>
           </form>
         </section>
       </div>}
 
-      {modal === 'create' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
-        <div className="modal-header"><div><h2 id="create-title">Connect UniSat</h2><p>Create or import your wallet in UniSat, then connect it here.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button className="button button-quiet" disabled={connecting} onClick={() => setModal(null)}>Close</button><button className="button button-primary" disabled={connecting} onClick={() => void connectSigner()}>{connecting ? 'Connecting…' : 'Connect UniSat'} <ArrowUpRight /></button></div>
-      </section></div>}
+      {modal === 'create' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeWalletModal(); }}>
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
+          <div className="modal-header"><div><h2 id="create-title">Create new wallet</h2><p>A new Bitcoin wallet is made on this device.</p></div><button className="icon-button" onClick={closeWalletModal} aria-label="Close dialog"><X /></button></div>
+          <form onSubmit={startCreateWallet}>
+            <div className="field"><label htmlFor="create-label">Wallet label</label><input id="create-label" className="field-input" value={walletLabel} onChange={(e) => setWalletLabel(e.target.value)} placeholder="e.g. Savings" maxLength={36} /></div>
+            <div className="field"><label htmlFor="create-network">Network</label><select id="create-network" className="field-select" value={network} onChange={(e) => setNetwork(e.target.value as Network)}><option value="bitcoin">Bitcoin mainnet</option><option value="testnet">Bitcoin testnet</option></select></div>
+            {passwordFields}
+            {walletError && <div className="alert-warning" role="alert">{walletError}</div>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" onClick={closeWalletModal}>Cancel</button><button type="submit" className="button button-primary" disabled={working}><Plus /> {working ? 'Creating…' : 'Create wallet'}</button></div>
+          </form>
+        </section>
+      </div>}
 
-      {modal === 'review' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="modal-header"><div><h2 id="review-title">Review transfer</h2><p>Approve in UniSat to send.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
+      {modal === 'backup' && <div className="modal-backdrop" role="presentation">
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+          <div className="modal-header"><div><h2 id="backup-title">Your recovery phrase</h2><p>Write these 12 words down in order and keep them somewhere safe. Anyone with them can spend this wallet’s bitcoin.</p></div></div>
+          <ol className="phrase-grid" aria-label="Recovery phrase">{pendingPhrase.split(' ').map((word, index) => <li key={index}><span>{index + 1}</span>{word}</li>)}</ol>
+          <div className="alert-warning">This is the only time these words are shown. If you lose them and forget your password, the bitcoin can’t be recovered.</div>
+          <label className="privacy-consent"><input type="checkbox" checked={phraseSaved} onChange={(event) => setPhraseSaved(event.target.checked)} /><span>I’ve written down my 12-word recovery phrase.</span></label>
+          {walletError && <div className="alert-warning" role="alert">{walletError}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" disabled={working} onClick={closeWalletModal}>Cancel</button><button type="button" className="button button-primary" disabled={!phraseSaved || working} onClick={() => void finishCreateWallet()}><Check /> {working ? 'Saving…' : 'Finish'}</button></div>
+        </section>
+      </div>}
+
+      {modal === 'review' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setModal(null); setSendPassword(''); } }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
+        <div className="modal-header"><div><h2 id="review-title">Review transfer</h2><p>Enter your wallet password to sign and send.</p></div><button className="icon-button" onClick={() => { setModal(null); setSendPassword(''); }} aria-label="Close dialog"><X /></button></div>
         <div className="review-box">
           <div className="review-line"><span>Recipient</span><strong>{destination}</strong></div>
           <div className="review-line"><span>Amount</span><strong>{Number(amount).toFixed(8)} BTC</strong></div>
@@ -685,8 +776,9 @@ function App() {
           <div className="review-line"><span>Fee rate</span><strong>{feeEstimates ? `${feeRate === 'slow' ? feeEstimates.economyFee : feeRate === 'fast' ? feeEstimates.fastestFee : feeEstimates.halfHourFee} sat/vB` : 'Wallet will estimate'}</strong></div>
           <div className="review-line"><span>From address</span><strong>{selectedWallet ? shortAddress(selectedWallet.address) : 'No wallet selected'}</strong></div>
         </div>
-        <div className="alert-warning">Approve the transaction in UniSat to send.</div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => setModal(null)}>Edit transfer</button><button className="button button-primary" disabled={sending} onClick={() => void connectAndSend()}>{sending ? 'Waiting for wallet approval…' : 'Connect & send'} <ArrowUpRight /></button></div>
+        <div className="field"><label htmlFor="send-password">Wallet password</label><input id="send-password" type="password" className="field-input" value={sendPassword} onChange={(e) => setSendPassword(e.target.value)} autoComplete="current-password" placeholder="Enter your password" /></div>
+        <div className="alert-warning">Bitcoin transactions can’t be reversed. Check the recipient address before sending.</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => { setModal(null); setSendPassword(''); }}>Edit transfer</button><button className="button button-primary" disabled={sending || !sendPassword} onClick={() => void signAndSend()}>{sending ? 'Signing & sending…' : 'Sign & send'} <ArrowUpRight /></button></div>
       </section></div>}
       {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
     </div>

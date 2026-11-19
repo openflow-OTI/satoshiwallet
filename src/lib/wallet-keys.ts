@@ -183,7 +183,7 @@ export function buildSignedTransaction(options: {
       txid: hex.decode(utxo.txid),
       index: utxo.vout,
       witnessUtxo: { script: payment.script, amount: BigInt(utxo.value) },
-      ...(secret.scriptType === 'p2sh-p2wpkh' ? { redeemScript: payment.redeemScript } : {}),
+      ...('redeemScript' in payment && payment.redeemScript ? { redeemScript: payment.redeemScript } : {}),
     }));
     let selection: ReturnType<typeof btc.selectUTXO>;
     try {
