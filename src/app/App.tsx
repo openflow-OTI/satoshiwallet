@@ -585,7 +585,7 @@ function App() {
                 </div>
               </section>
               <div className="stat-row">
-                <div className="card mini-stat"><span>On-chain balance</span><strong>{selectedWallet?.balanceSats == null ? 'Not synced' : formatAmount(selectedWallet.balanceSats, displayUnit)}</strong><em>{syncing ? 'Checking the Bitcoin network' : syncError || (selectedWallet ? 'Confirmed balance · mempool.space' : 'No wallet selected')}</em></div>
+                <div className="card mini-stat"><span>On-chain balance</span><strong>{selectedWallet?.balanceSats == null ? 'Not synced' : formatAmount(selectedWallet.balanceSats, displayUnit)}</strong><em>{syncing ? 'Checking the Bitcoin network' : syncError || (selectedWallet ? 'Confirmed balance' : 'No wallet selected')}</em></div>
                 <div className="card mini-stat"><span>Bitcoin price</span><strong>{formatUsd(priceUsd)}</strong><em>{priceUsd == null ? priceLoading ? 'Loading live market quote' : priceError || 'Market quote unavailable' : 'Current BTC/USD rate · live market data'}</em></div>
                 <div className="card mini-stat"><span>Latest block</span><strong>{tipHeight?.toLocaleString() ?? '—'}</strong><em>{tipHeight ? 'Bitcoin network height' : 'Awaiting network sync'}</em></div>
               </div>
@@ -624,7 +624,7 @@ function App() {
                 {hasMore && <div className="history-load"><button className="button button-secondary" onClick={loadMoreTransactions} disabled={loadingOlder}>{loadingOlder ? 'Loading older transactions…' : 'Load earlier transactions'}</button></div>}
               </section>
               {sentTxid && <div className="notice" style={{ marginTop: 15 }}><Check /><div><strong>Transaction submitted</strong><span><a className="txid-link" href={`${selectedWallet?.network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${sentTxid}`} target="_blank" rel="noreferrer">{shortAddress(sentTxid)} <ExternalLink size={12} /></a> · Waiting for the network to confirm it.</span></div></div>}
-              <div className="notice" style={{ marginTop: 15 }}><Info /><div><strong>USD values are estimates</strong><span>Bitcoin amounts, statuses, and times come from mempool.space. USD estimates use the current BTC exchange rate.</span></div></div>
+              <div className="notice" style={{ marginTop: 15 }}><Info /><div><strong>USD values are estimates</strong><span>USD estimates use the current BTC exchange rate.</span></div></div>
             </Route>
             <Route path="/send">
               <PageTitle eyebrow="Bitcoin transfer" title="Prepare a send" description="Review the recipient, amount, and network fee before approval." />
@@ -671,7 +671,7 @@ function App() {
               </section>
               <section className="card settings-section">
                 <div className="section-head"><div><h2>Network</h2><span className="sub">Bitcoin chain information</span></div><Radio size={16} color="#8bda9d" /></div>
-                <div className="setting-row"><div><strong>Bitcoin chain data</strong><span>{selectedWallet ? 'Live chain data from mempool.space.' : 'Create or import a wallet to load Bitcoin activity.'}</span></div><span className={`status-pill ${tipHeight ? '' : 'status-muted'}`}>{tipHeight ? `Block ${tipHeight.toLocaleString()}` : 'Not synced'}</span></div>
+                <div className="setting-row"><div><strong>Bitcoin chain data</strong><span>{selectedWallet ? 'Live Bitcoin activity.' : 'Create or import a wallet to load Bitcoin activity.'}</span></div><span className={`status-pill ${tipHeight ? '' : 'status-muted'}`}>{tipHeight ? `Block ${tipHeight.toLocaleString()}` : 'Not synced'}</span></div>
                 <div className="setting-row"><div><strong>Testnet visibility</strong><span>Show testnet as a selectable import network.</span></div><button className={`toggle ${settings.testnet ? 'on' : ''}`} aria-label="Toggle testnet visibility" aria-pressed={settings.testnet} onClick={() => setSettings({ ...settings, testnet: !settings.testnet })} /></div>
                 <div className="setting-row"><div><strong>Exchange rates</strong><span>USD values use the current BTC exchange rate.</span></div><span className={`status-pill ${priceUsd ? '' : 'status-muted'}`}>{priceUsd ? formatUsd(priceUsd) : 'Unavailable'}</span></div>
               </section>
