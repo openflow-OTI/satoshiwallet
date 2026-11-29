@@ -3,7 +3,7 @@ import { Link, Route, Switch, useLocation } from '@/lib/router-compat';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Blocks,
-  Check, ChevronDown, CircleHelp, Clipboard, Copy, Eye, EyeOff,
+  Check, ChevronDown, FileText, Printer, CircleHelp, Clipboard, Copy, Eye, EyeOff,
   ExternalLink, FileClock, Info, KeyRound, Layers3, LockKeyhole,
   Plus, Radio, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Trash2, Wallet as WalletIcon, X,
@@ -112,6 +112,16 @@ function formatDate(value: number | null) {
   }).format(value);
 }
 
+function explorerUrl(network: Network | undefined, txid: string) {
+  return `${network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${txid}`;
+}
+
+function printDocument() {
+  document.body.classList.add('printing-doc');
+  window.print();
+  document.body.classList.remove('printing-doc');
+}
+
 function PageTitle({ eyebrow, title, description, children }: {
   eyebrow: string; title: string; description: string; children?: ReactNode;
 }) {
@@ -128,7 +138,8 @@ function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
   const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem('satoshi-selected-wallet') || '');
-  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | null>(null);
+  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | 'receipt' | 'statement' | null>(null);
+  const [receiptTx, setReceiptTx] = useState<ChainTransaction | null>(null);
   const [toast, setToast] = useState('');
   const [secretInput, setSecretInput] = useState('');
   const [password, setPassword] = useState('');
@@ -602,6 +613,7 @@ function App() {
             </Route>
             <Route path="/history">
               <PageTitle eyebrow="Bitcoin transactions" title="History" description="Browse your recent Bitcoin transactions and receipts.">
+                {selectedWallet && <button className="button button-secondary" disabled={!transactions.length} onClick={() => setModal('statement')}><FileText /> Statement</button>}
                 {selectedWallet && <button className="button button-secondary" disabled={syncing} onClick={() => setSyncTick((value) => value + 1)}><RefreshCw className={syncing ? 'spinning' : ''} /> {syncing ? 'Syncing' : 'Sync now'}</button>}
               </PageTitle>
               <section className="card table-card">
@@ -617,7 +629,7 @@ function App() {
                   <div className="transaction-main">
                     <strong>{transaction.direction === 'in' ? 'Received' : 'Sent'} · {transaction.status}{transaction.confirmations ? ` · ${transaction.confirmations} confirmations` : ''}</strong>
                     <span>{formatDate(transaction.timestamp)} · {transaction.direction === 'in' ? 'From' : 'To'} {transaction.counterparty}</span>
-                    <a className="txid-link" href={`${selectedWallet?.network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${transaction.txid}`} target="_blank" rel="noreferrer">Receipt {shortAddress(transaction.txid)} <ExternalLink size={12} /></a>
+                    <button type="button" className="txid-link receipt-open" onClick={() => { setReceiptTx(transaction); setModal('receipt'); }}><FileText size={12} /> View receipt · {shortAddress(transaction.txid)}</button>
                   </div>
                   <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{priceUsd == null ? 'USD unavailable' : `${formatUsd(transaction.amountSats / 100_000_000 * priceUsd)} est.`}</span>{transaction.direction === 'out' && <small>Fee {formatBtc(transaction.feeSats)} BTC</small>}</div>
                 </article>)}</div> : <div className="empty-state" style={{ margin: '4px 18px 18px' }}><div className="empty-icon"><FileClock /></div><h3>{syncError ? 'Could not load transactions' : historySearch || historyFilter !== 'all' ? 'No matching transactions' : 'No transactions yet'}</h3><p>{syncError || (selectedWallet ? 'No transactions found yet.' : 'Create or import a wallet to view transaction history.')}</p><button className="button button-secondary" onClick={() => setLocation('/wallets')}>Manage wallets</button></div>}
@@ -785,6 +797,73 @@ function App() {
         <div className="alert-warning">Bitcoin transactions can’t be reversed. Check the recipient address before sending.</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => { setModal(null); setSendPassword(''); }}>Edit transfer</button><button className="button button-primary" disabled={sending || !sendPassword} onClick={() => void signAndSend()}>{sending ? 'Signing & sending…' : 'Sign & send'} <ArrowUpRight /></button></div>
       </section></div>}
+      {modal === 'receipt' && receiptTx && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+        <section className="modal doc-modal print-area" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+          <div className="doc-head">
+            <span className="brand"><span className="brand-mark"><Bitcoin /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
+            <button className="icon-button no-print" onClick={() => setModal(null)} aria-label="Close receipt"><X /></button>
+          </div>
+          <div className="doc-hero">
+            <span className={`doc-icon ${receiptTx.direction}`}>{receiptTx.direction === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
+            <h2 id="receipt-title">{receiptTx.direction === 'in' ? 'Bitcoin received' : 'Bitcoin sent'}</h2>
+            <strong className={`doc-amount ${receiptTx.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{receiptTx.direction === 'in' ? '+' : '−'}{formatBtc(receiptTx.amountSats)} BTC</strong>
+            <span className="doc-usd">{priceUsd == null ? 'USD unavailable' : `≈ ${formatUsd(receiptTx.amountSats / 100_000_000 * priceUsd)}`}</span>
+            <span className={`status-pill ${receiptTx.confirmations ? '' : 'status-muted'}`}>{receiptTx.status}</span>
+          </div>
+          <div className="doc-tear" aria-hidden="true" />
+          <div className="review-box doc-lines">
+            <div className="review-line"><span>Date</span><strong>{formatDate(receiptTx.timestamp)}</strong></div>
+            <div className="review-line"><span>{receiptTx.direction === 'in' ? 'From' : 'To'}</span><strong>{receiptTx.counterparty}</strong></div>
+            <div className="review-line"><span>Wallet</span><strong>{selectedWallet?.label} · {selectedWallet ? shortAddress(selectedWallet.address) : ''}</strong></div>
+            <div className="review-line"><span>Network fee</span><strong>{receiptTx.direction === 'out' ? `${formatBtc(receiptTx.feeSats)} BTC` : 'Paid by sender'}</strong></div>
+            <div className="review-line"><span>Confirmations</span><strong>{receiptTx.confirmations.toLocaleString()}</strong></div>
+            <div className="review-line"><span>Network</span><strong>{selectedWallet?.network === 'testnet' ? 'Bitcoin testnet' : 'Bitcoin mainnet'}</strong></div>
+            <div className="review-line"><span>Transaction ID</span><strong>{receiptTx.txid}</strong></div>
+          </div>
+          <p className="doc-foot">Receipt generated {formatDate(Date.now())} · Satoshi Wallet</p>
+          <div className="doc-actions no-print">
+            <button className="button button-secondary" onClick={() => copyText(receiptTx.txid, 'Transaction ID copied')}><Copy /> Copy ID</button>
+            <a className="button button-secondary" href={explorerUrl(selectedWallet?.network, receiptTx.txid)} target="_blank" rel="noreferrer"><ExternalLink /> Blockchain</a>
+            <button className="button button-primary" onClick={printDocument}><Printer /> Save / Print</button>
+          </div>
+        </section>
+      </div>}
+
+      {modal === 'statement' && selectedWallet && (() => {
+        const received = transactions.filter((t) => t.direction === 'in').reduce((sum, t) => sum + t.amountSats, 0);
+        const sent = transactions.filter((t) => t.direction === 'out').reduce((sum, t) => sum + t.amountSats, 0);
+        const fees = transactions.filter((t) => t.direction === 'out').reduce((sum, t) => sum + t.feeSats, 0);
+        const times = transactions.map((t) => t.timestamp).filter((t): t is number => t != null);
+        const usd = (sats: number) => priceUsd == null ? '' : formatUsd(sats / 100_000_000 * priceUsd);
+        return <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+          <section className="modal doc-modal statement-modal print-area" role="dialog" aria-modal="true" aria-labelledby="statement-title">
+            <div className="doc-head">
+              <span className="brand"><span className="brand-mark"><Bitcoin /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
+              <button className="icon-button no-print" onClick={() => setModal(null)} aria-label="Close statement"><X /></button>
+            </div>
+            <div className="statement-title"><span className="eyebrow">Wallet statement</span><h2 id="statement-title">{selectedWallet.label}</h2><p>{selectedWallet.address}</p><p>{times.length ? `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.min(...times))} – ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.max(...times))}` : 'Pending transactions only'} · {transactions.length} transactions</p></div>
+            <div className="statement-summary">
+              <div><span>Current balance</span><strong>{formatBtc(selectedWallet.balanceSats)} BTC</strong><small>{formatUsd(walletUsd)}</small></div>
+              <div><span>Total received</span><strong className="amount-received">+{formatBtc(received)}</strong><small>{usd(received)}</small></div>
+              <div><span>Total sent</span><strong className="amount-sent">−{formatBtc(sent)}</strong><small>{usd(sent)}</small></div>
+              <div><span>Fees paid</span><strong>{formatBtc(fees)}</strong><small>{usd(fees)}</small></div>
+            </div>
+            <div className="statement-list">
+              {transactions.map((t) => <button type="button" className="statement-row" key={t.txid} onClick={() => { setReceiptTx(t); setModal('receipt'); }}>
+                <span className={`transaction-icon ${t.direction}`} aria-hidden="true">{t.direction === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
+                <span className="statement-main"><strong>{t.direction === 'in' ? 'Received' : 'Sent'} · {t.status}</strong><small>{formatDate(t.timestamp)} · {shortAddress(t.txid)}</small></span>
+                <span className="statement-value"><strong className={t.direction === 'in' ? 'amount-received' : 'amount-sent'}>{t.direction === 'in' ? '+' : '−'}{formatBtc(t.amountSats)}</strong><small>{usd(t.amountSats)}</small></span>
+              </button>)}
+            </div>
+            {hasMore && <p className="doc-foot no-print">Load earlier transactions in History to include them here.</p>}
+            <p className="doc-foot">Statement generated {formatDate(Date.now())} · USD values use the current BTC rate · Satoshi Wallet</p>
+            <div className="doc-actions no-print">
+              <button className="button button-quiet" onClick={() => setModal(null)}>Close</button>
+              <button className="button button-primary" onClick={printDocument}><Printer /> Save / Print</button>
+            </div>
+          </section>
+        </div>;
+      })()}
       {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
     </div>
   );
