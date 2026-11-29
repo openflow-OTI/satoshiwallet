@@ -9,6 +9,7 @@ import {
   encryptSecret,
   newRecoveryPhrase,
   parseSecretInput,
+  parseWalletInput,
 } from '@/lib/wallet-keys';
 
 const ABANDON = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -59,6 +60,54 @@ describe('password protection', () => {
     expect(vault.data).not.toContain('abandon');
     await expect(decryptSecret(vault, 'correct horse')).resolves.toEqual(secret);
     await expect(decryptSecret(vault, 'wrong password')).rejects.toThrow('Incorrect password.');
+  });
+});
+
+describe('silent address importing', () => {
+  const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+
+  it('accepts a public address in the existing import parser', () => {
+    expect(parseWalletInput(address, 'bitcoin')).toEqual([
+      { address, network: 'bitcoin', secret: { kind: 'address', address } },
+    ]);
+  });
+
+  it('preserves mixed-case legacy addresses', () => {
+    const legacy = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
+    expect(parseWalletInput(legacy, 'bitcoin')[0]?.address).toBe(legacy);
+  });
+
+  it('rejects an address for the wrong network', () => {
+    expect(() => parseWalletInput(address, 'testnet')).toThrow();
+  });
+
+  it('rejects an invalid address checksum', () => {
+    expect(() => parseWalletInput(address.slice(0, -1) + '5', 'bitcoin')).toThrow();
+  });
+
+  it('rejects mixed-case bech32 addresses', () => {
+    expect(() => parseWalletInput('BC1' + address.slice(3), 'bitcoin')).toThrow();
+  });
+
+  it('still imports keys and recovery phrases', () => {
+    expect(parseWalletInput(WIF_ONE, 'bitcoin')).toEqual(parseSecretInput(WIF_ONE, 'bitcoin'));
+    expect(parseWalletInput(ABANDON, 'bitcoin')).toEqual(parseSecretInput(ABANDON, 'bitcoin'));
+  });
+
+  it('password-protects an address import without creating a private key', async () => {
+    const candidate = parseWalletInput(address, 'bitcoin')[0];
+    if (!candidate) throw new Error('Missing address candidate');
+    const vault = await encryptSecret(candidate.secret, 'address test password');
+    await expect(decryptSecret(vault, 'address test password')).resolves.toEqual({ kind: 'address', address });
+    await expect(decryptSecret(vault, 'wrong password')).rejects.toThrow('Incorrect password.');
+  });
+
+  it('never signs using only a public address', () => {
+    expect(() => buildSignedTransaction({
+      secret: { kind: 'address', address }, network: 'bitcoin', fromAddress: address,
+      utxos: [{ txid: 'aa'.repeat(32), vout: 0, value: 100_000 }],
+      to: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', amountSats: 10_000, feeRate: 2,
+    })).toThrow(/private key or recovery phrase/);
   });
 });
 

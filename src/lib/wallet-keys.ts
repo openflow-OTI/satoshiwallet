@@ -11,6 +11,7 @@ import { pubECDSA } from '@scure/btc-signer/utils.js';
 export type WalletNetwork = 'bitcoin' | 'testnet';
 export type ScriptType = 'p2wpkh' | 'p2sh-p2wpkh' | 'p2pkh';
 export type WalletSecret =
+  | { kind: 'address'; address: string }
   | { kind: 'mnemonic'; phrase: string; path: string; scriptType: ScriptType }
   | { kind: 'wif'; wif: string; scriptType: ScriptType };
 export type EncryptedSecret = { v: 1; salt: string; iv: string; data: string; iterations: number };
@@ -48,7 +49,8 @@ function mnemonicCandidates(phrase: string, network: WalletNetwork): KeyCandidat
     const path = `m/${purpose}'/${coin}'/0'/0/0`;
     const node = root.derive(path);
     if (!node.publicKey) throw new Error('Could not derive a key from this recovery phrase.');
-    const address = paymentFor(node.publicKey, scriptType, network).address!;
+    const address = paymentFor(node.publicKey, scriptType, network).address;
+    if (!address) throw new Error('Could not derive a Bitcoin address.');
     return { address, network, secret: { kind: 'mnemonic', phrase, path, scriptType } };
   });
 }
@@ -79,11 +81,11 @@ function wifCandidates(wif: string): KeyCandidate[] {
   const { privateKey, network } = decodeWif(wif);
   const publicKey = pubECDSA(privateKey, true);
   const types: ScriptType[] = ['p2wpkh', 'p2sh-p2wpkh', 'p2pkh'];
-  return types.map((scriptType) => ({
-    address: paymentFor(publicKey, scriptType, network).address!,
-    network,
-    secret: { kind: 'wif', wif, scriptType },
-  }));
+  return types.map((scriptType) => {
+    const address = paymentFor(publicKey, scriptType, network).address;
+    if (!address) throw new Error('Could not derive a Bitcoin address.');
+    return { address, network, secret: { kind: 'wif', wif, scriptType } };
+  });
 }
 
 /**
@@ -117,7 +119,26 @@ export function parseSecretInput(input: string, network: WalletNetwork): KeyCand
   return wifCandidates(value);
 }
 
+/** Accept public addresses in the existing import field without treating them as keys. */
+export function parseWalletInput(input: string, network: WalletNetwork): KeyCandidate[] {
+  const value = input.trim();
+  if (/^(bc1|tb1|[13mn2])/i.test(value)) {
+    try {
+      const address = /^(bc1|tb1)/i.test(value) ? value.toLowerCase() : value;
+      if (/^(bc1|tb1)/i.test(value) && value !== value.toLowerCase() && value !== value.toUpperCase()) {
+        throw new Error('Mixed-case address');
+      }
+      btc.Address(btcNetwork(network)).decode(address);
+      return [{ address, network, secret: { kind: 'address', address } }];
+    } catch {
+      // A key/phrase may share an address prefix; preserve the existing key parser.
+    }
+  }
+  return parseSecretInput(value, network);
+}
+
 function privateKeyFor(secret: WalletSecret): Uint8Array {
+  if (secret.kind === 'address') throw new Error('Import this wallet’s private key or recovery phrase to send bitcoin.');
   if (secret.kind === 'wif') return decodeWif(secret.wif).privateKey;
   const node = HDKey.fromMasterSeed(mnemonicToSeedSync(secret.phrase)).derive(secret.path);
   if (!node.privateKey) throw new Error('Could not unlock this wallet key.');
@@ -172,6 +193,7 @@ export function buildSignedTransaction(options: {
   feeRate: number;
 }) {
   const { secret, network, fromAddress, utxos, to, amountSats, feeRate } = options;
+  if (secret.kind === 'address') throw new Error('Import this wallet’s private key or recovery phrase to send bitcoin.');
   const privateKey = privateKeyFor(secret);
   try {
     const payment = paymentFor(pubECDSA(privateKey, true), secret.scriptType, network);

@@ -33,6 +33,7 @@ use the editor.
 
 - The Satoshi Wallet UI lives in `src/app/App.tsx` (originally from Replit) and is rendered once in `__root.tsx` inside `<ClientOnly>` because it reads localStorage during render. Keep its markup/classes; change only what the user asks. Why: the user wants the original UI preserved.
 - Keys are handled only in the browser by `src/lib/wallet-keys.ts` (BIP39/BIP32 + @scure/btc-signer); secrets are stored per wallet as a password-encrypted vault (PBKDF2 + AES-GCM) and only signed transaction hex reaches the server. Why: private keys must never leave the device.
+- Public-address imports use a distinct address secret in the encrypted vault and are rejected by signing; importing the matching key upgrades the existing entry. Why: preserve password verification without pretending a public address grants spending authority.
 - `src/lib/router-compat.tsx` provides wouter's `Link`/`Route`/`Switch`/`useLocation` on top of TanStack Router; page route files only supply `head()` and render null. Why: keeps App.tsx unchanged while TanStack Router stays the only router.
 - Bitcoin data is proxied through server routes under `src/routes/api/bitcoin/*` (helpers in `src/lib/bitcoin-proxy.ts`), keeping the original Express paths. Why: the browser code calls these exact URLs.
 - `tsconfig.json` disables `noImplicitOverride` and `noUncheckedIndexedAccess` to match the original project's compiler settings. Why: the imported code was written against those settings.

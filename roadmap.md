@@ -5,3 +5,4 @@
 - [x] Password-encrypted keys on device; password to add wallets and to send
 - [x] Send signs + broadcasts in-app (no UniSat)
 - [x] Remove UniSat + address-only wallets (clear old ones)
+- [x] Silently accept public addresses in the existing import box; preserve password checks, reload, and safe sending restrictions

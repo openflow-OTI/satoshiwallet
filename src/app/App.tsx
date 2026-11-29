@@ -26,13 +26,14 @@ import {
   encryptSecret,
   newRecoveryPhrase,
   parseSecretInput,
+  parseWalletInput,
   type EncryptedSecret,
   type KeyCandidate,
 } from '@/lib/wallet-keys';
 import { broadcastTransaction, fetchUtxos } from '@/lib/wallet-chain';
 
 type Network = 'bitcoin' | 'testnet';
-type AccessMode = 'key';
+type AccessMode = 'key' | 'address';
 export type Wallet = {
   id: string;
   address: string;
@@ -69,10 +70,10 @@ function readWallets(): Wallet[] {
   try {
     const stored = localStorage.getItem('satoshi-wallets');
     if (!stored) return [];
-    // Address-only and UniSat wallets are no longer supported: keep only wallets with an encrypted key.
+    // Keep encrypted imports, including explicitly imported public addresses.
     return (JSON.parse(stored) as Wallet[])
       .filter((wallet) => Boolean(wallet.vault?.data))
-      .map((wallet) => ({ ...wallet, accessMode: 'key' as const }));
+      .map((wallet) => ({ ...wallet, accessMode: wallet.accessMode === 'address' ? 'address' as const : 'key' as const }));
   } catch {
     return [];
   }
@@ -353,6 +354,10 @@ function App() {
 
   async function signAndSend() {
     if (!selectedWallet) return;
+    if (selectedWallet.accessMode === 'address') {
+      setToast('Import this wallet’s private key or recovery phrase to send bitcoin.');
+      return;
+    }
     const amountSats = Math.round(Number(amount) * 100_000_000);
     if (!Number.isSafeInteger(amountSats) || amountSats <= 0) {
       setToast('Enter a valid Bitcoin amount');
@@ -415,7 +420,7 @@ function App() {
 
   async function saveWallet(candidate: KeyCandidate, message: string) {
     const existing = wallets.find((wallet) => wallet.address === candidate.address && wallet.network === candidate.network);
-    if (existing) {
+    if (existing && !(existing.accessMode === 'address' && candidate.secret.kind !== 'address')) {
       setSelectedId(existing.id);
       closeWalletModal();
       setToast('This wallet is already on this device');
@@ -423,10 +428,10 @@ function App() {
     }
     const vault = await encryptSecret(candidate.secret, password);
     const saved: Wallet = {
-      id: `wallet-${Date.now()}`, address: candidate.address, label: walletLabel.trim() || 'Bitcoin wallet',
-      accessMode: 'key', network: candidate.network, balanceSats: null, pendingSats: null, vault,
+      id: existing?.id ?? `wallet-${Date.now()}`, address: candidate.address, label: walletLabel.trim() || existing?.label || 'Bitcoin wallet',
+      accessMode: candidate.secret.kind === 'address' ? 'address' : 'key', network: candidate.network, balanceSats: null, pendingSats: null, vault,
     };
-    setWallets((current) => [...current, saved]);
+    setWallets((current) => existing ? current.map((wallet) => wallet.id === existing.id ? saved : wallet) : [...current, saved]);
     setSelectedId(saved.id);
     setWalletLabel('');
     closeWalletModal();
@@ -441,7 +446,7 @@ function App() {
     try {
       const passwordError = await checkPassword();
       if (passwordError) throw new Error(passwordError);
-      const candidates = parseSecretInput(secretInput, network);
+      const candidates = parseWalletInput(secretInput, network);
       // Use the address type that already has history; default to native SegWit for unused keys.
       let chosen = candidates[0];
       for (const candidate of candidates) {
