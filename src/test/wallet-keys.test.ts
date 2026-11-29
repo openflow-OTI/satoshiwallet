@@ -7,6 +7,7 @@ import {
   buildSignedTransaction,
   decryptSecret,
   encryptSecret,
+  estimateMaxSendSats,
   newRecoveryPhrase,
   parseSecretInput,
   parseWalletInput,
@@ -141,5 +142,30 @@ describe('send', () => {
       secret: wallet.secret, network: 'bitcoin', fromAddress: wallet.address,
       utxos: [utxo], to: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', amountSats: 100_000, feeRate: 2,
     })).toThrow(/Not enough bitcoin/);
+  });
+
+  it('send max spends every coin to the recipient with no change', () => {
+    const coins = [utxo, { txid: 'bb'.repeat(32), vout: 1, value: 50_000 }];
+    const signed = buildSignedTransaction({
+      secret: wallet.secret, network: 'bitcoin', fromAddress: wallet.address,
+      utxos: coins, to: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', amountSats: 0, feeRate: 2, sendMax: true,
+    });
+    const tx = btc.Transaction.fromRaw(hex.decode(signed.hex));
+    expect(tx.outputsLength).toBe(1);
+    expect(Number(tx.getOutput(0).amount) + signed.feeSats).toBe(150_000);
+    expect(Math.abs(signed.feeSats - tx.vsize * 2)).toBeLessThanOrEqual(2); // signature size can differ by a byte
+  });
+
+  it('send max refuses when the fee would eat the balance', () => {
+    expect(() => buildSignedTransaction({
+      secret: wallet.secret, network: 'bitcoin', fromAddress: wallet.address,
+      utxos: [{ ...utxo, value: 800 }], to: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', amountSats: 0, feeRate: 5, sendMax: true,
+    })).toThrow(/network fee/);
+    expect(estimateMaxSendSats([{ ...utxo, value: 800 }], wallet.address, 5)).toBe(0);
+  });
+
+  it('estimates max as balance minus fee', () => {
+    const max = estimateMaxSendSats([utxo], 'bc1qexample', 2);
+    expect(max).toBe(100_000 - (11 + 68 + 43) * 2);
   });
 });

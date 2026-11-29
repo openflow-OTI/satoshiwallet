@@ -1066,3 +1066,10 @@ body,.app-shell { font-size:14px; }
   body.printing-doc .no-print { display:none !important; }
   body.printing-doc .print-area, body.printing-doc .print-area * { print-color-adjust:exact; }
 }
+
+/* Send max */
+.max-row { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px; }
+.max-row .field-hint { margin:0;min-width:0; }
+.max-button { flex:none;border:1px solid #263247;background:#0d211f;color:#55e7ba;border-radius:100px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer; }
+.max-button.on { background:#00e5a0;color:#04130f;border-color:#00e5a0; }
+.max-button:disabled { opacity:.5;cursor:default; }

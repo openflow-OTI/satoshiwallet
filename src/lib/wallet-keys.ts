@@ -191,8 +191,10 @@ export function buildSignedTransaction(options: {
   to: string;
   amountSats: number;
   feeRate: number;
+  /** Spend every coin to the recipient with no change; amountSats is ignored. */
+  sendMax?: boolean;
 }) {
-  const { secret, network, fromAddress, utxos, to, amountSats, feeRate } = options;
+  const { secret, network, fromAddress, utxos, to, amountSats, feeRate, sendMax } = options;
   if (secret.kind === 'address') throw new Error('Import this wallet’s private key or recovery phrase to send bitcoin.');
   const privateKey = privateKeyFor(secret);
   try {
@@ -207,6 +209,7 @@ export function buildSignedTransaction(options: {
       witnessUtxo: { script: payment.script, amount: BigInt(utxo.value) },
       ...('redeemScript' in payment && payment.redeemScript ? { redeemScript: payment.redeemScript } : {}),
     }));
+    if (sendMax) return signSendMax(inputs, privateKey, to, network, feeRate);
     let selection: ReturnType<typeof btc.selectUTXO>;
     try {
       selection = btc.selectUTXO(inputs, [{ address: to, amount: BigInt(amountSats) }], 'default', {
@@ -234,4 +237,47 @@ export function buildSignedTransaction(options: {
   } finally {
     privateKey.fill(0);
   }
+}
+
+const DUST_SATS = 546;
+const INPUT_VBYTES: Record<string, number> = { bc1: 68, tb1: 68, '3': 91, '2': 91 };
+
+/** Rough "send max" amount for display: balance minus a fee for one output and no change. */
+export function estimateMaxSendSats(utxos: Utxo[], fromAddress: string, feeRate: number) {
+  const total = utxos.reduce((sum, utxo) => sum + utxo.value, 0);
+  const prefix = fromAddress.slice(0, 3).toLowerCase();
+  const perInput = INPUT_VBYTES[prefix] ?? INPUT_VBYTES[fromAddress[0]!] ?? 148;
+  const vbytes = 11 + utxos.length * perInput + 43;
+  const max = total - Math.ceil(vbytes * Math.max(1, Math.ceil(feeRate)));
+  return max > DUST_SATS ? max : 0;
+}
+
+function signSendMax(
+  inputs: Parameters<btc.Transaction['addInput']>[0][],
+  privateKey: Uint8Array,
+  to: string,
+  network: WalletNetwork,
+  feeRate: number,
+) {
+  const total = inputs.reduce((sum, input) => sum + (input.witnessUtxo?.amount ?? 0n), 0n);
+  const rate = BigInt(Math.max(1, Math.ceil(feeRate)));
+  const build = (amount: bigint) => {
+    const tx = new btc.Transaction({ allowLegacyWitnessUtxo: true });
+    for (const input of inputs) tx.addInput(input);
+    try {
+      tx.addOutputAddress(to, amount, btcNetwork(network));
+    } catch {
+      throw new Error('The recipient address is not valid for this network.');
+    }
+    tx.sign(privateKey);
+    tx.finalize();
+    return tx;
+  };
+  // Sign once to measure the exact size, then rebuild with the real fee.
+  const probe = build(total > 1000n ? total - 1000n : 1n);
+  const fee = BigInt(probe.vsize) * rate;
+  const amount = total - fee;
+  if (amount <= BigInt(DUST_SATS)) throw new Error('Not enough bitcoin to cover the network fee.');
+  const tx = build(amount);
+  return { hex: tx.hex, txid: tx.id, feeSats: Number(fee), amountSats: Number(amount) };
 }

@@ -12,7 +12,7 @@
 - [ ] App lock on open + auto-lock after inactivity
 - [ ] Backup reminder until phrase is confirmed written down
 - [ ] Scan QR code to fill recipient on Send
-- [ ] "Send max" button (fee deducted)
+- [x] "Send max" button (fee deducted)
 - [ ] Saved contacts / address book
 - [ ] Receive request with a set amount in the QR
 - [ ] Naira (₦) / choose currency alongside USD

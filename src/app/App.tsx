@@ -24,6 +24,7 @@ import {
   buildSignedTransaction,
   decryptSecret,
   encryptSecret,
+  estimateMaxSendSats,
   newRecoveryPhrase,
   parseSecretInput,
   parseWalletInput,
@@ -152,6 +153,8 @@ function App() {
   const [walletLabel, setWalletLabel] = useState('');
   const [network, setNetwork] = useState<Network>('bitcoin');
   const [amount, setAmount] = useState('');
+  const [sendMax, setSendMax] = useState(false);
+  const [loadingMax, setLoadingMax] = useState(false);
   const [destination, setDestination] = useState('');
   const [feeRate, setFeeRate] = useState('standard');
   const [historySearch, setHistorySearch] = useState('');
@@ -392,10 +395,12 @@ function App() {
         to: destination.trim(),
         amountSats,
         feeRate: selectedFeeRate,
+        sendMax,
       });
       const txid = await broadcastTransaction(signed.hex, selectedWallet.network);
       setSentTxid(txid);
       setSendPassword('');
+      setSendMax(false);
       setModal(null);
       setToast('Transaction sent to the Bitcoin network');
       setSyncTick((value) => value + 1);
@@ -404,6 +409,31 @@ function App() {
       setToast(error instanceof Error ? error.message : 'The transaction could not be sent.');
     } finally {
       setSending(false);
+    }
+  }
+
+  function feeRateFor(fees: FeeEstimates, key = feeRate) {
+    return key === 'slow' ? fees.economyFee : key === 'fast' ? fees.fastestFee : fees.halfHourFee;
+  }
+
+  async function fillMaxAmount(key = feeRate) {
+    if (!selectedWallet || loadingMax) return;
+    setLoadingMax(true);
+    try {
+      const fees = feeEstimates ?? await fetchFeeEstimates(selectedWallet.network);
+      const utxos = await fetchUtxos(selectedWallet.address, selectedWallet.network);
+      const max = estimateMaxSendSats(utxos, selectedWallet.address, feeRateFor(fees, key));
+      if (max <= 0) {
+        setSendMax(false);
+        setToast('Not enough bitcoin to cover the network fee.');
+        return;
+      }
+      setAmount((max / 100_000_000).toFixed(8));
+      setSendMax(true);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not check your available balance.');
+    } finally {
+      setLoadingMax(false);
     }
   }
 
@@ -644,8 +674,8 @@ function App() {
                 <section className="card form-card">
                   {!selectedWallet && <div className="notice" style={{ marginBottom: 20 }}><Info /><div><strong>No wallet selected</strong><span>Create or import a wallet to prepare a transfer.</span></div></div>}
                   <div className="field"><label htmlFor="send-to">Recipient address</label><input id="send-to" className="field-input" value={destination} onChange={(e) => setDestination(e.target.value.trim())} placeholder="Paste a Bitcoin address" autoComplete="off" aria-invalid={!!destination && !isValidBitcoinAddress(destination, selectedWallet?.network ?? network)} /><span className="field-hint">{destination && !isValidBitcoinAddress(destination, selectedWallet?.network ?? network) ? 'This does not look like a Bitcoin address for the selected network.' : 'Enter the Bitcoin address you want to pay.'}</span></div>
-                  <div className="field"><label htmlFor="send-amount">Amount</label><div className="input-wrap"><input id="send-amount" inputMode="decimal" className="field-input" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00000000" /><span className="input-suffix">BTC</span></div></div>
-                  <div className="field"><label>Fee priority</label><div className="radio-row">{[['slow', 'Economy', feeEstimates ? `${feeEstimates.economyFee} sat/vB` : 'Loading estimate'], ['standard', 'Standard', feeEstimates ? `${feeEstimates.halfHourFee} sat/vB` : 'Loading estimate'], ['fast', 'Priority', feeEstimates ? `${feeEstimates.fastestFee} sat/vB` : 'Loading estimate']].map(([key, label, hint]) => <button type="button" className={`fee-option ${feeRate === key ? 'selected' : ''}`} onClick={() => setFeeRate(key)} key={key}><strong>{label}</strong><small>{hint}</small></button>)}</div><span className="field-hint">The network fee is added on top of the amount.</span></div>
+                  <div className="field"><label htmlFor="send-amount">Amount</label><div className="input-wrap"><input id="send-amount" inputMode="decimal" className="field-input" value={amount} onChange={(e) => { setSendMax(false); setAmount(e.target.value.replace(/[^0-9.]/g, '')); }} placeholder="0.00000000" /><span className="input-suffix">BTC</span></div><div className="max-row"><span className="field-hint">{sendMax ? 'Sending your whole balance. The network fee is taken from it.' : priceUsd != null && Number(amount) > 0 ? `≈ ${formatUsd(Number(amount) * priceUsd)}` : 'Enter an amount or send everything.'}</span><button type="button" className={`max-button ${sendMax ? 'on' : ''}`} disabled={!selectedWallet || loadingMax} onClick={() => void fillMaxAmount()}>{loadingMax ? 'Checking…' : 'Send max'}</button></div></div>
+                  <div className="field"><label>Fee priority</label><div className="radio-row">{[['slow', 'Economy', feeEstimates ? `${feeEstimates.economyFee} sat/vB` : 'Loading estimate'], ['standard', 'Standard', feeEstimates ? `${feeEstimates.halfHourFee} sat/vB` : 'Loading estimate'], ['fast', 'Priority', feeEstimates ? `${feeEstimates.fastestFee} sat/vB` : 'Loading estimate']].map(([key, label, hint]) => <button type="button" className={`fee-option ${feeRate === key ? 'selected' : ''}`} onClick={() => { setFeeRate(key); if (sendMax) void fillMaxAmount(key); }} key={key}><strong>{label}</strong><small>{hint}</small></button>)}</div><span className="field-hint">{sendMax ? 'The network fee is taken from your balance.' : 'The network fee is added on top of the amount.'}</span></div>
                   <button className="button button-primary" disabled={!selectedWallet || !isValidBitcoinAddress(destination, selectedWallet?.network ?? network) || Number(amount) <= 0} onClick={() => { setSentTxid(''); setModal('review'); }}>Review transfer <ArrowUpRight /></button>
                 </section>
               </div>
@@ -787,7 +817,7 @@ function App() {
         <div className="modal-header"><div><h2 id="review-title">Review transfer</h2><p>Enter your wallet password to sign and send.</p></div><button className="icon-button" onClick={() => { setModal(null); setSendPassword(''); }} aria-label="Close dialog"><X /></button></div>
         <div className="review-box">
           <div className="review-line"><span>Recipient</span><strong>{destination}</strong></div>
-          <div className="review-line"><span>Amount</span><strong>{Number(amount).toFixed(8)} BTC</strong></div>
+          <div className="review-line"><span>Amount</span><strong>{sendMax ? `≈ ${Number(amount).toFixed(8)} BTC (whole balance, minus fee)` : `${Number(amount).toFixed(8)} BTC`}</strong></div>
           <div className="review-line"><span>Current USD estimate</span><strong>{priceUsd == null ? 'Unavailable' : formatUsd(Number(amount) * priceUsd)}</strong></div>
           <div className="review-line"><span>Fee priority</span><strong>{feeRate}</strong></div>
           <div className="review-line"><span>Fee rate</span><strong>{feeEstimates ? `${feeRate === 'slow' ? feeEstimates.economyFee : feeRate === 'fast' ? feeEstimates.fastestFee : feeEstimates.halfHourFee} sat/vB` : 'Wallet will estimate'}</strong></div>
