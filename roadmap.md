@@ -6,3 +6,16 @@
 - [x] Send signs + broadcasts in-app (no UniSat)
 - [x] Remove UniSat + address-only wallets (clear old ones)
 - [x] Silently accept public addresses in the existing import box; preserve password checks, reload, and safe sending restrictions
+
+## Later (user wants these added later — wait for the go-ahead)
+- [ ] Show recovery phrase again (password required)
+- [ ] App lock on open + auto-lock after inactivity
+- [ ] Backup reminder until phrase is confirmed written down
+- [ ] Scan QR code to fill recipient on Send
+- [ ] "Send max" button (fee deducted)
+- [ ] Saved contacts / address book
+- [ ] Receive request with a set amount in the QR
+- [ ] Naira (₦) / choose currency alongside USD
+- [ ] BTC price chart on Overview
+- [ ] Price alerts
+- [ ] Speed up a stuck transaction (fee bump)
