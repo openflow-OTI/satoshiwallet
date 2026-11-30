@@ -25,6 +25,18 @@ by itself. No code changes are needed.
 2. On Vercel: **Add New → Project → Import** that repository, then **Deploy**.
 3. Vercel detects TanStack Start / Nitro on its own. Do not set an output directory.
 
+How the sync behaves once it is connected:
+
+- Lovable works on one branch at a time — the synced branch (usually `main`). Every change made
+  here is committed and pushed to that branch, and Vercel starts a new build for each push.
+- Commits on any other branch never reach Lovable or Vercel until they are merged into the
+  synced branch.
+- The repository is created private, so it is not public code. Nothing in it is secret: the app
+  has no database, no logins and no API keys, so there is nothing to add to Vercel's
+  Environment Variables.
+- If the repository is ever renamed on GitHub, the sync keeps running. If it is deleted, the
+  sync stops.
+
 ## Route B — upload the folder (works from a phone, no GitHub)
 
 1. Take the `satoshi-wallet-vercel.zip` copy from the project's Files.
