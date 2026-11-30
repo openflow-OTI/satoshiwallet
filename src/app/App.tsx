@@ -3,7 +3,7 @@ import { Link, Route, Switch, useLocation } from '@/lib/router-compat';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Blocks,
-  Check, ChevronDown, FileText, Printer, CircleHelp, Clipboard, Copy, Eye, EyeOff,
+  Check, ChevronDown, Delete, FileText, Printer, CircleHelp, Clipboard, Copy, Eye, EyeOff,
   ExternalLink, FileClock, Info, KeyRound, Layers3, LockKeyhole,
   Plus, Radio, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Trash2, Wallet as WalletIcon, X,
@@ -141,6 +141,33 @@ function EmptyState({ icon: Icon, title, description, action }: {
 
 const AUTO_LOCK_MS = 5 * 60 * 1000;
 
+/** PIN entry: a tap-to-fill box, so the phone never opens its letter keyboard. */
+function PinDots({ id, value, active, onSelect }: {
+  id: string; value: string; active: boolean; onSelect: () => void;
+}) {
+  const slots = Math.max(4, value.length);
+  return (
+    <button type="button" id={id} className={`pin-dots ${active ? 'active' : ''}`} onClick={onSelect}>
+      {Array.from({ length: slots }, (_, index) => <span key={index} className={`pin-dot ${index < value.length ? 'on' : ''}`} />)}
+    </button>
+  );
+}
+
+function PinKeypad({ onDigit, onBackspace, onClear }: {
+  onDigit: (digit: string) => void; onBackspace: () => void; onClear: () => void;
+}) {
+  return (
+    <div className="pin-keypad" role="group" aria-label="PIN number pad">
+      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+        <button key={digit} type="button" className="pin-key" onClick={() => onDigit(digit)}>{digit}</button>
+      ))}
+      <button type="button" className="pin-key pin-key-quiet" onClick={onClear}>Clear</button>
+      <button type="button" className="pin-key" onClick={() => onDigit('0')}>0</button>
+      <button type="button" className="pin-key pin-key-quiet" onClick={onBackspace} aria-label="Delete last number"><Delete /></button>
+    </div>
+  );
+}
+
 function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
@@ -203,7 +230,9 @@ function App() {
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [usePasswordUnlock, setUsePasswordUnlock] = useState(false);
+  const [pinTarget, setPinTarget] = useState<'new' | 'confirm'>('new');
   const lastActivity = useRef(Date.now());
+  const settingPin = !pinRecord || usePasswordUnlock;
 
   // App lock: lock again after AUTO_LOCK_MS without use, including while the app was in the background.
   useEffect(() => {
@@ -230,7 +259,46 @@ function App() {
     setPinConfirm('');
     setUnlockError('');
     setUsePasswordUnlock(false);
+    setPinTarget('new');
   }
+
+  function pressPinDigit(digit: string) {
+    setUnlockError('');
+    if (settingPin && pinTarget === 'confirm') {
+      setPinConfirm((value) => (value.length >= 6 ? value : value + digit));
+      return;
+    }
+    setPinInput((value) => {
+      const next = value.length >= 6 ? value : value + digit;
+      if (settingPin && next.length === 6) setPinTarget('confirm');
+      return next;
+    });
+  }
+
+  function backspacePin() {
+    setUnlockError('');
+    if (settingPin && pinTarget === 'confirm') setPinConfirm((value) => value.slice(0, -1));
+    else setPinInput((value) => value.slice(0, -1));
+  }
+
+  function clearPin() {
+    setUnlockError('');
+    if (settingPin && pinTarget === 'confirm') setPinConfirm('');
+    else setPinInput('');
+  }
+
+  // On a computer, typing digits or Backspace still fills the PIN box.
+  useEffect(() => {
+    if (!locked || !wallets.length) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+      if (/^[0-9]$/.test(event.key)) { event.preventDefault(); pressPinDigit(event.key); }
+      else if (event.key === 'Backspace') { event.preventDefault(); backspacePin(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [locked, wallets.length, settingPin, pinTarget]);
 
   async function unlockApp(event: FormEvent) {
     event.preventDefault();
@@ -261,7 +329,9 @@ function App() {
     setSendPassword('');
     setUnlockPassword('');
     setPinInput('');
+    setPinConfirm('');
     setUnlockError('');
+    setPinTarget('new');
     setLocked(true);
   }
 
@@ -646,21 +716,22 @@ function App() {
     </>;
 
   if (locked && wallets.length) {
-    const settingPin = !pinRecord || usePasswordUnlock;
     return (
       <div className="modal-backdrop lock-screen" role="presentation">
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="lock-title">
           <div className="lock-mark" aria-hidden="true"><LockKeyhole /></div>
           <div className="modal-header"><div><h2 id="lock-title">{settingPin ? (pinRecord ? 'Reset your PIN' : 'Set an app PIN') : 'Satoshi Wallet is locked'}</h2><p>{settingPin ? 'Choose a 4–6 number PIN to open the app. Confirm with your wallet password.' : 'Enter your PIN to open the app.'}</p></div></div>
           <form onSubmit={(event) => void unlockApp(event)}>
-            {settingPin ? <>
-              <div className="field"><label htmlFor="new-pin">New PIN</label><input id="new-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" autoFocus placeholder="4–6 numbers" /></div>
-              <div className="field"><label htmlFor="confirm-pin">Confirm PIN</label><input id="confirm-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinConfirm} onChange={(e) => { setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" placeholder="4–6 numbers" /></div>
-              <div className="field"><label htmlFor="unlock-password">Wallet password</label><input id="unlock-password" type="password" className="field-input" value={unlockPassword} onChange={(e) => { setUnlockPassword(e.target.value); setUnlockError(''); }} autoComplete="current-password" placeholder="Enter your password" /></div>
-            </> : <div className="field"><label htmlFor="unlock-pin">PIN</label><input id="unlock-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" autoFocus placeholder="4–6 numbers" /></div>}
+            {settingPin ? <div className="pin-fields">
+              <div className="field"><label htmlFor="new-pin">New PIN</label><PinDots id="new-pin" value={pinInput} active={pinTarget === 'new'} onSelect={() => setPinTarget('new')} /></div>
+              <div className="field"><label htmlFor="confirm-pin">Confirm PIN</label><PinDots id="confirm-pin" value={pinConfirm} active={pinTarget === 'confirm'} onSelect={() => setPinTarget('confirm')} /></div>
+            </div> : <div className="field"><label htmlFor="unlock-pin">PIN</label><PinDots id="unlock-pin" value={pinInput} active onSelect={() => setPinTarget('new')} /></div>}
+            <PinKeypad onDigit={pressPinDigit} onBackspace={backspacePin} onClear={clearPin} />
+            <p className="pin-hint">{settingPin ? 'Tap a box, then tap the numbers. Only numbers go in here.' : 'Tap the numbers to enter your PIN.'}</p>
+            {settingPin && <div className="field"><label htmlFor="unlock-password">Wallet password</label><input id="unlock-password" type="password" className="field-input" value={unlockPassword} onChange={(e) => { setUnlockPassword(e.target.value); setUnlockError(''); }} autoComplete="current-password" placeholder="Enter your password" /></div>}
             {unlockError && <div className="alert-warning" role="alert">{unlockError}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 9, marginTop: 14 }}>
-              {pinRecord ? <button type="button" className="button button-quiet" onClick={() => { setUsePasswordUnlock(!usePasswordUnlock); setPinInput(''); setPinConfirm(''); setUnlockError(''); }}>{usePasswordUnlock ? 'Back to PIN' : 'Forgot PIN?'}</button> : <span />}
+              {pinRecord ? <button type="button" className="button button-quiet" onClick={() => { setUsePasswordUnlock(!usePasswordUnlock); setPinInput(''); setPinConfirm(''); setUnlockError(''); setPinTarget('new'); }}>{usePasswordUnlock ? 'Back to PIN' : 'Forgot PIN?'}</button> : <span />}
               <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || (settingPin && (!pinConfirm || !unlockPassword)) || unlocking}><KeyRound /> {unlocking ? 'Checking…' : settingPin ? 'Save PIN' : 'Unlock'}</button>
             </div>
           </form>
