@@ -70,6 +70,24 @@ Open the Vercel URL and check these:
 4. **Receive** shows the address and its QR code.
 5. Close the tab and reopen it: the PIN pad appears and unlocks automatically.
 
+## Address (domain) rules on Vercel
+
+- A Vercel-provided address has exactly one part before `vercel.app`, taken from the project
+  name: `<project-name>.vercel.app`. Two-part names such as `satoshi.wallet.vercel.app` are not
+  served — they answer 404. Checked on 2026-11-30 with `curl`: `satoshi.wallet.vercel.app` and a
+  random `randomxyz9.wallet.vercel.app` both returned 404, while `satoshiwallet-sigma.vercel.app`
+  returned the app.
+- Clean names are already taken by other people: `satoshi-wallet.vercel.app` and
+  `satoshiwallet.vercel.app` both serve different sites. Check any name you want before renaming:
+  `curl -s -o /dev/null -w '%{http_code}\n' https://<name>.vercel.app/` — `404` means it is free.
+- To rename: Vercel → project → **Settings → Domains**, edit the `*.vercel.app` address (or
+  **Settings → General → Project name**). Nothing in this app's code needs changing: the manifest
+  and the offline script use relative paths, and no file stores the site's own address.
+- Renaming changes the browser storage the wallets live in, so the new address starts empty.
+  Import each wallet again with its recovery phrase, and re-install any home-screen shortcut.
+- A domain you buy (e.g. `satoshiwallet.xyz`) is the only address that is truly yours: add it
+  under **Settings → Domains** and set it as primary.
+
 ## Domain and the old site
 
 - The Lovable **Publish** button only updates `satoshiwallet.lovable.app`. It never touches a
