@@ -8,7 +8,6 @@
 - [x] Silently accept public addresses in the existing import box; preserve password checks, reload, and safe sending restrictions
 
 ## Later (user wants these added later — wait for the go-ahead)
-- [ ] Show recovery phrase again (password required)
 - [ ] App lock on open + auto-lock after inactivity
 - [ ] Backup reminder until phrase is confirmed written down
 - [ ] Scan QR code to fill recipient on Send
