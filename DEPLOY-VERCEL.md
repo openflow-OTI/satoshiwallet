@@ -72,6 +72,10 @@ Open the Vercel URL and check these:
 
 ## Address (domain) rules on Vercel
 
+- Chosen production address: `https://satoshi-wallet-app.vercel.app` (renamed from
+  `satoshiwallet-sigma.vercel.app`). Wallets live in browser storage tied to the address, so the
+  new address starts empty and each wallet must be imported again with its recovery phrase.
+
 - A Vercel-provided address has exactly one part before `vercel.app`, taken from the project
   name: `<project-name>.vercel.app`. Two-part names such as `satoshi.wallet.vercel.app` are not
   served — they answer 404. Checked on 2026-11-30 with `curl`: `satoshi.wallet.vercel.app` and a
