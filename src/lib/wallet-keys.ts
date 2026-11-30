@@ -281,3 +281,27 @@ function signSendMax(
   const tx = build(amount);
   return { hex: tx.hex, txid: tx.id, feeSats: Number(fee), amountSats: Number(amount) };
 }
+
+export type PinRecord = { v: 1; salt: string; hash: string; iterations: number };
+
+/** App lock PINs are 4 to 6 digits, numbers only. */
+export function isValidPin(pin: string) {
+  return /^\d{4,6}$/.test(pin);
+}
+
+async function pinHash(pin: string, salt: Uint8Array, iterations: number) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' }, material, 256);
+  return base64.encode(new Uint8Array(bits));
+}
+
+export async function createPinRecord(pin: string): Promise<PinRecord> {
+  if (!isValidPin(pin)) throw new Error('Use 4 to 6 numbers for your PIN.');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return { v: 1, salt: base64.encode(salt), hash: await pinHash(pin, salt, PBKDF2_ITERATIONS), iterations: PBKDF2_ITERATIONS };
+}
+
+export async function verifyPin(record: PinRecord, pin: string) {
+  if (!isValidPin(pin)) return false;
+  return (await pinHash(pin, base64.decode(record.salt), record.iterations)) === record.hash;
+}

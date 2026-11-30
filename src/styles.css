@@ -1073,3 +1073,10 @@ body,.app-shell { font-size:14px; }
 .max-button { flex:none;border:1px solid #263247;background:#0d211f;color:#55e7ba;border-radius:100px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer; }
 .max-button.on { background:#00e5a0;color:#04130f;border-color:#00e5a0; }
 .max-button:disabled { opacity:.5;cursor:default; }
+
+/* App lock */
+.lock-screen { align-items:center; }
+.lock-mark { width:56px;height:56px;border-radius:16px;display:grid;place-items:center;margin-bottom:14px;background:#1a2a1d;color:#79d992; }
+.lock-mark svg { width:28px;height:28px; }
+.pin-input { font-size:24px;letter-spacing:.4em;text-align:center; }
+.pin-input::placeholder { letter-spacing:normal;font-size:18px; }

@@ -169,3 +169,18 @@ describe('send', () => {
     expect(max).toBe(100_000 - (11 + 68 + 43) * 2);
   });
 });
+
+describe('app lock PIN', () => {
+  it('accepts only 4 to 6 digits', async () => {
+    const { isValidPin } = await import('@/lib/wallet-keys');
+    expect(['1234', '12345', '123456'].every(isValidPin)).toBe(true);
+    expect(['123', '1234567', '12a4', 'abcd', ' 1234'].some(isValidPin)).toBe(false);
+  });
+  it('unlocks only with the same PIN', async () => {
+    const { createPinRecord, verifyPin } = await import('@/lib/wallet-keys');
+    const record = await createPinRecord('4821');
+    expect(await verifyPin(record, '4821')).toBe(true);
+    expect(await verifyPin(record, '4822')).toBe(false);
+    await expect(createPinRecord('12')).rejects.toThrow();
+  });
+});

@@ -23,6 +23,10 @@ import {
 import {
   buildSignedTransaction,
   decryptSecret,
+  createPinRecord,
+  isValidPin,
+  verifyPin,
+  type PinRecord,
   encryptSecret,
   estimateMaxSendSats,
   newRecoveryPhrase,
@@ -135,6 +139,8 @@ function EmptyState({ icon: Icon, title, description, action }: {
   return <div className="empty-state"><div className="empty-icon"><Icon /></div><h3>{title}</h3><p>{description}</p>{action}</div>;
 }
 
+const AUTO_LOCK_MS = 5 * 60 * 1000;
+
 function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
@@ -187,6 +193,77 @@ function App() {
   const [sentTxid, setSentTxid] = useState('');
   const [hideBalance, setHideBalance] = useState(() => localStorage.getItem('satoshi-hide-balance') === 'true');
   const selectedWallet = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0];
+  const [locked, setLocked] = useState(() => wallets.length > 0);
+  const [unlockPassword, setUnlockPassword] = useState('');
+  const [unlockError, setUnlockError] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
+  const [pinRecord, setPinRecord] = useState<PinRecord | null>(() => {
+    try { return JSON.parse(localStorage.getItem('satoshi-app-pin') || 'null'); } catch { return null; }
+  });
+  const [pinInput, setPinInput] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [usePasswordUnlock, setUsePasswordUnlock] = useState(false);
+  const lastActivity = useRef(Date.now());
+
+  // App lock: lock again after AUTO_LOCK_MS without use, including while the app was in the background.
+  useEffect(() => {
+    if (locked || !wallets.length) return;
+    lastActivity.current = Date.now();
+    const touch = () => { lastActivity.current = Date.now(); };
+    const check = () => { if (Date.now() - lastActivity.current >= AUTO_LOCK_MS) { setLocked(true); setModal(null); setSendPassword(''); } };
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
+    events.forEach((name) => window.addEventListener(name, touch, { passive: true }));
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(check, 15_000);
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, touch));
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
+  }, [locked, wallets.length]);
+
+  function finishUnlock() {
+    setLocked(false);
+    setUnlockPassword('');
+    setPinInput('');
+    setPinConfirm('');
+    setUnlockError('');
+    setUsePasswordUnlock(false);
+  }
+
+  async function unlockApp(event: FormEvent) {
+    event.preventDefault();
+    if (!wallets.length) { setLocked(false); return; }
+    setUnlocking(true);
+    setUnlockError('');
+    try {
+      if (!pinRecord || usePasswordUnlock) {
+        // First time (no PIN yet) or forgotten PIN: confirm the wallet password, then set a new PIN.
+        if (!isValidPin(pinInput)) { setUnlockError('Your PIN must be 4 to 6 numbers.'); return; }
+        if (pinInput !== pinConfirm) { setUnlockError('The PINs do not match.'); return; }
+        try { await decryptSecret(wallets[0].vault, unlockPassword); } catch { setUnlockError('Incorrect wallet password.'); return; }
+        const record = await createPinRecord(pinInput);
+        localStorage.setItem('satoshi-app-pin', JSON.stringify(record));
+        setPinRecord(record);
+        finishUnlock();
+        return;
+      }
+      if (await verifyPin(pinRecord, pinInput)) finishUnlock();
+      else { setUnlockError('Incorrect PIN.'); setPinInput(''); }
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  function lockApp() {
+    setModal(null);
+    setSendPassword('');
+    setUnlockPassword('');
+    setPinInput('');
+    setUnlockError('');
+    setLocked(true);
+  }
 
   useEffect(() => { localStorage.setItem('satoshi-wallets', JSON.stringify(wallets)); }, [wallets]);
   useEffect(() => { localStorage.setItem('satoshi-preferences', JSON.stringify(settings)); }, [settings]);
@@ -568,6 +645,30 @@ function App() {
       <div className="field"><label htmlFor="wallet-password-confirm">Confirm password</label><input id="wallet-password-confirm" type="password" className="field-input" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" /></div>
     </>;
 
+  if (locked && wallets.length) {
+    const settingPin = !pinRecord || usePasswordUnlock;
+    return (
+      <div className="modal-backdrop lock-screen" role="presentation">
+        <section className="modal" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+          <div className="lock-mark" aria-hidden="true"><LockKeyhole /></div>
+          <div className="modal-header"><div><h2 id="lock-title">{settingPin ? (pinRecord ? 'Reset your PIN' : 'Set an app PIN') : 'Satoshi Wallet is locked'}</h2><p>{settingPin ? 'Choose a 4–6 number PIN to open the app. Confirm with your wallet password.' : 'Enter your PIN to open the app.'}</p></div></div>
+          <form onSubmit={(event) => void unlockApp(event)}>
+            {settingPin ? <>
+              <div className="field"><label htmlFor="new-pin">New PIN</label><input id="new-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" autoFocus placeholder="4–6 numbers" /></div>
+              <div className="field"><label htmlFor="confirm-pin">Confirm PIN</label><input id="confirm-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinConfirm} onChange={(e) => { setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" placeholder="4–6 numbers" /></div>
+              <div className="field"><label htmlFor="unlock-password">Wallet password</label><input id="unlock-password" type="password" className="field-input" value={unlockPassword} onChange={(e) => { setUnlockPassword(e.target.value); setUnlockError(''); }} autoComplete="current-password" placeholder="Enter your password" /></div>
+            </> : <div className="field"><label htmlFor="unlock-pin">PIN</label><input id="unlock-pin" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input pin-input" value={pinInput} onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6)); setUnlockError(''); }} autoComplete="off" autoFocus placeholder="4–6 numbers" /></div>}
+            {unlockError && <div className="alert-warning" role="alert">{unlockError}</div>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 9, marginTop: 14 }}>
+              {pinRecord ? <button type="button" className="button button-quiet" onClick={() => { setUsePasswordUnlock(!usePasswordUnlock); setPinInput(''); setPinConfirm(''); setUnlockError(''); }}>{usePasswordUnlock ? 'Back to PIN' : 'Forgot PIN?'}</button> : <span />}
+              <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || (settingPin && (!pinConfirm || !unlockPassword)) || unlocking}><KeyRound /> {unlocking ? 'Checking…' : settingPin ? 'Save PIN' : 'Unlock'}</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="side-rail" aria-label="Primary navigation">
@@ -590,7 +691,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><span>Bitcoin wallet</span><span>/</span><span className="crumb">{title}</span></div>
-          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span><button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Your keys are encrypted on this device. Your password is needed to send.')}><CircleHelp /></button></div>
+          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span>{wallets.length > 0 && <button className="top-icon" aria-label="Lock app" onClick={lockApp}><LockKeyhole /></button>}<button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Your keys are encrypted on this device. Your password is needed to send.')}><CircleHelp /></button></div>
         </header>
 
         <div className="page-wrap">
