@@ -1,3 +1,4 @@
+import { claimAddress } from '@/lib/address-claims';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Route, Switch, useLocation } from '@/lib/router-compat';
 import { QRCodeSVG } from 'qrcode.react';
@@ -708,6 +709,7 @@ function App() {
           // Fall back to the default address if a lookup fails.
         }
       }
+      if (chosen.secret.kind === 'address') await claimAddress(chosen.address);
       await saveWallet(chosen, 'Wallet imported');
     } catch (error) {
       setWalletError(error instanceof Error ? error.message : 'This wallet could not be imported.');
