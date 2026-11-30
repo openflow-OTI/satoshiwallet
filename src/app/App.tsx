@@ -251,7 +251,8 @@ function App() {
     const check = () => { if (Date.now() - lastActivity.current >= AUTO_LOCK_MS) { setLocked(true); setModal(null); setSendPassword(''); } };
     const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const;
     events.forEach((name) => window.addEventListener(name, touch, { passive: true }));
-    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    // Minimizing or switching away locks right away, so the code is asked on return.
+    const onVisible = () => { if (document.visibilityState === 'hidden') { setLocked(true); setModal(null); setSendPassword(''); setPinInput(''); setPinConfirm(''); setUnlockError(''); } };
     document.addEventListener('visibilitychange', onVisible);
     const timer = window.setInterval(check, 15_000);
     return () => {
