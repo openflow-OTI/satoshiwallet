@@ -18,3 +18,5 @@
 - [ ] BTC price chart on Overview
 - [ ] Price alerts
 - [ ] Speed up a stuck transaction (fee bump)
+
+- [x] 4-digit code replaces the password; code screen first on every open

@@ -226,7 +226,7 @@ function App() {
   const [sentTxid, setSentTxid] = useState('');
   const [hideBalance, setHideBalance] = useState(() => localStorage.getItem('satoshi-hide-balance') === 'true');
   const selectedWallet = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0];
-  const [locked, setLocked] = useState(() => wallets.length > 0);
+  const [locked, setLocked] = useState(true);
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
   const [unlocking, setUnlocking] = useState(false);
@@ -235,14 +235,17 @@ function App() {
   });
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
-  const [usePasswordUnlock, setUsePasswordUnlock] = useState(false);
+  // Wallet vaults are encrypted with the 4-digit code once this flag is set; older vaults used a password.
+  const [vaultsUsePin, setVaultsUsePin] = useState(() => localStorage.getItem('satoshi-vault-pin') === '1');
+  const needsMigration = wallets.length > 0 && !vaultsUsePin;
+  const sessionPin = useRef('');
   const [pinTarget, setPinTarget] = useState<'new' | 'confirm'>('new');
   const lastActivity = useRef(Date.now());
-  const settingPin = !pinRecord || usePasswordUnlock;
+  const settingPin = !pinRecord || needsMigration;
 
   // App lock: lock again after AUTO_LOCK_MS without use, including while the app was in the background.
   useEffect(() => {
-    if (locked || !wallets.length) return;
+    if (locked) return;
     lastActivity.current = Date.now();
     const touch = () => { lastActivity.current = Date.now(); };
     const check = () => { if (Date.now() - lastActivity.current >= AUTO_LOCK_MS) { setLocked(true); setModal(null); setSendPassword(''); } };
@@ -256,7 +259,7 @@ function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(timer);
     };
-  }, [locked, wallets.length]);
+  }, [locked]);
 
   function finishUnlock() {
     setLocked(false);
@@ -264,19 +267,19 @@ function App() {
     setPinInput('');
     setPinConfirm('');
     setUnlockError('');
-    setUsePasswordUnlock(false);
     setPinTarget('new');
   }
 
   function pressPinDigit(digit: string) {
     setUnlockError('');
     if (settingPin && pinTarget === 'confirm') {
-      setPinConfirm((value) => (value.length >= 6 ? value : value + digit));
+      setPinConfirm((value) => (value.length >= 4 ? value : value + digit));
       return;
     }
     setPinInput((value) => {
-      const next = value.length >= 6 ? value : value + digit;
-      if (settingPin && next.length === 6) setPinTarget('confirm');
+      const max = settingPin ? 4 : 6;
+      const next = value.length >= max ? value : value + digit;
+      if (settingPin && next.length === 4) setPinTarget('confirm');
       return next;
     });
   }
@@ -295,7 +298,7 @@ function App() {
 
   // On a computer, typing digits or Backspace still fills the PIN box.
   useEffect(() => {
-    if (!locked || !wallets.length) return;
+    if (!locked) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
@@ -304,7 +307,7 @@ function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [locked, wallets.length, settingPin, pinTarget]);
+  }, [locked, settingPin, pinTarget]);
 
   // Check after each completed PIN candidate; keep shorter candidates editable for 5–6 digit PINs.
   useEffect(() => {
@@ -313,7 +316,7 @@ function App() {
     const timer = window.setTimeout(() => {
       void verifyPin(pinRecord, pinInput).then((matches) => {
         if (cancelled) return;
-        if (matches) finishUnlock();
+        if (matches) { sessionPin.current = pinInput; finishUnlock(); }
         else {
           setUnlockError('Incorrect PIN.');
           if (pinInput.length === 6) setPinInput('');
@@ -328,22 +331,31 @@ function App() {
   async function unlockApp(event: FormEvent) {
     event.preventDefault();
     if (!settingPin) return;
-    if (!wallets.length) { setLocked(false); return; }
     setUnlocking(true);
     setUnlockError('');
     try {
-      if (!pinRecord || usePasswordUnlock) {
-        // First time (no PIN yet) or forgotten PIN: confirm the wallet password, then set a new PIN.
-        if (!isValidPin(pinInput)) { setUnlockError('Your PIN must be 4 to 6 numbers.'); return; }
-        if (pinInput !== pinConfirm) { setUnlockError('The PINs do not match.'); return; }
-        try { await decryptSecret(wallets[0].vault, unlockPassword); } catch { setUnlockError('Incorrect wallet password.'); return; }
+      if (settingPin) {
+        // New code. Wallets saved with the old password are re-locked with the code once (password asked only then).
+        if (!/^\d{4}$/.test(pinInput)) { setUnlockError('Your code must be 4 numbers.'); return; }
+        if (pinInput !== pinConfirm) { setUnlockError('The codes do not match.'); return; }
+        if (needsMigration) {
+          let migrated: Wallet[];
+          try {
+            migrated = await Promise.all(wallets.map(async (wallet) => ({ ...wallet, vault: await encryptSecret(await decryptSecret(wallet.vault, unlockPassword), pinInput) })));
+          } catch { setUnlockError('Incorrect old wallet password.'); return; }
+          setWallets(migrated);
+          localStorage.setItem('satoshi-wallets', JSON.stringify(migrated));
+        }
+        localStorage.setItem('satoshi-vault-pin', '1');
+        setVaultsUsePin(true);
         const record = await createPinRecord(pinInput);
         localStorage.setItem('satoshi-app-pin', JSON.stringify(record));
         setPinRecord(record);
+        sessionPin.current = pinInput;
         finishUnlock();
         return;
       }
-      if (await verifyPin(pinRecord, pinInput)) finishUnlock();
+      if (pinRecord && await verifyPin(pinRecord, pinInput)) { sessionPin.current = pinInput; finishUnlock(); }
       else { setUnlockError('Incorrect PIN.'); setPinInput(''); }
     } finally {
       setUnlocking(false);
@@ -579,12 +591,13 @@ function App() {
       return;
     }
     if (!sendPassword) {
-      setToast('Enter your wallet password to send');
+      setToast('Enter your 4-digit code to send');
       return;
     }
     setSending(true);
     try {
-      const secret = await decryptSecret(selectedWallet.vault, sendPassword);
+      let secret;
+      try { secret = await decryptSecret(selectedWallet.vault, sendPassword); } catch { throw new Error('Incorrect code.'); }
       const fees = feeEstimates ?? await fetchFeeEstimates(selectedWallet.network);
       const selectedFeeRate = feeRate === 'slow' ? fees.economyFee : feeRate === 'fast' ? fees.fastestFee : fees.halfHourFee;
       const utxos = await fetchUtxos(selectedWallet.address, selectedWallet.network);
@@ -650,14 +663,7 @@ function App() {
   }
 
   async function checkPassword() {
-    if (password.length < 8) return 'Use a password with at least 8 characters.';
-    if (!wallets.length) return password === passwordConfirm ? '' : 'The passwords do not match.';
-    try {
-      await decryptSecret(wallets[0].vault, password);
-      return '';
-    } catch {
-      return 'Incorrect password. Use the same password you set for your other wallets.';
-    }
+    return sessionPin.current ? '' : 'Lock the app and open it with your code first.';
   }
 
   async function saveWallet(candidate: KeyCandidate, message: string) {
@@ -668,11 +674,13 @@ function App() {
       setToast('This wallet is already on this device');
       return;
     }
-    const vault = await encryptSecret(candidate.secret, password);
+    const vault = await encryptSecret(candidate.secret, sessionPin.current);
     const saved: Wallet = {
       id: existing?.id ?? `wallet-${Date.now()}`, address: candidate.address, label: walletLabel.trim() || existing?.label || 'Bitcoin wallet',
       accessMode: candidate.secret.kind === 'address' ? 'address' : 'key', network: candidate.network, balanceSats: null, pendingSats: null, vault,
     };
+    localStorage.setItem('satoshi-vault-pin', '1');
+    setVaultsUsePin(true);
     setWallets((current) => existing ? current.map((wallet) => wallet.id === existing.id ? saved : wallet) : [...current, saved]);
     setSelectedId(saved.id);
     setWalletLabel('');
@@ -762,31 +770,26 @@ function App() {
 
   function openImport() { setModal('import'); }
 
-  const passwordFields = wallets.length
-    ? <div className="field"><label htmlFor="wallet-password">Wallet password</label><input id="wallet-password" type="password" className="field-input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Enter your password" /><span className="field-hint">Use the same password as your other wallets.</span></div>
-    : <>
-      <div className="field"><label htmlFor="wallet-password">Create a password</label><input id="wallet-password" type="password" className="field-input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder="At least 8 characters" /><span className="field-hint">You’ll need it to add wallets and send bitcoin. It can’t be reset, so keep your recovery phrase or private key safe.</span></div>
-      <div className="field"><label htmlFor="wallet-password-confirm">Confirm password</label><input id="wallet-password-confirm" type="password" className="field-input" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" /></div>
-    </>;
+  const passwordFields = null;
 
-  if (locked && wallets.length) {
+  if (locked) {
     return (
       <div className="modal-backdrop lock-screen" role="presentation">
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="lock-title">
           <div className="lock-mark" aria-hidden="true"><LockKeyhole /></div>
-          <div className="modal-header"><div><h2 id="lock-title">{settingPin ? (pinRecord ? 'Reset your PIN' : 'Set an app PIN') : 'Satoshi Wallet is locked'}</h2><p>{settingPin ? 'Choose a 4–6 number PIN to open the app. Confirm with your wallet password.' : 'Enter your PIN to open the app.'}</p></div></div>
+          <div className="modal-header"><div><h2 id="lock-title">{settingPin ? 'Create your 4-digit code' : 'Enter your 4-digit code'}</h2><p>{settingPin ? (needsMigration ? 'This code replaces your wallet password. Enter your old password one last time.' : 'You’ll use this code to open the app, add wallets and send bitcoin.') : 'Enter your code to open the app.'}</p></div></div>
           <form onSubmit={(event) => void unlockApp(event)}>
             {settingPin ? <div className="pin-fields">
-              <div className="field"><label htmlFor="new-pin">New PIN</label><PinDots id="new-pin" value={pinInput} active={pinTarget === 'new'} onSelect={() => setPinTarget('new')} /></div>
-              <div className="field"><label htmlFor="confirm-pin">Confirm PIN</label><PinDots id="confirm-pin" value={pinConfirm} active={pinTarget === 'confirm'} onSelect={() => setPinTarget('confirm')} /></div>
-            </div> : <div className="field"><label htmlFor="unlock-pin">PIN</label><PinDots id="unlock-pin" value={pinInput} active onSelect={() => setPinTarget('new')} /></div>}
+              <div className="field"><label htmlFor="new-pin">New code</label><PinDots id="new-pin" value={pinInput} active={pinTarget === 'new'} onSelect={() => setPinTarget('new')} /></div>
+              <div className="field"><label htmlFor="confirm-pin">Confirm code</label><PinDots id="confirm-pin" value={pinConfirm} active={pinTarget === 'confirm'} onSelect={() => setPinTarget('confirm')} /></div>
+            </div> : <div className="field"><label htmlFor="unlock-pin">Code</label><PinDots id="unlock-pin" value={pinInput} active onSelect={() => setPinTarget('new')} /></div>}
             <PinKeypad onDigit={pressPinDigit} onBackspace={backspacePin} onClear={clearPin} />
-            <p className="pin-hint">{settingPin ? 'Tap a box, then tap the numbers. Only numbers go in here.' : 'Tap the numbers to enter your PIN.'}</p>
-            {settingPin && <div className="field"><label htmlFor="unlock-password">Wallet password</label><input id="unlock-password" type="password" className="field-input" value={unlockPassword} onChange={(e) => { setUnlockPassword(e.target.value); setUnlockError(''); }} autoComplete="current-password" placeholder="Enter your password" /></div>}
+            <p className="pin-hint">{settingPin ? 'Tap a box, then tap the numbers. Only numbers go in here.' : 'Tap the numbers to enter your code.'}</p>
+            {needsMigration && <div className="field"><label htmlFor="unlock-password">Old wallet password (one time)</label><input id="unlock-password" type="password" className="field-input" value={unlockPassword} onChange={(e) => { setUnlockPassword(e.target.value); setUnlockError(''); }} autoComplete="current-password" placeholder="Enter your password" /></div>}
             {unlockError && <div className="alert-warning" role="alert">{unlockError}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 9, marginTop: 14 }}>
-              {pinRecord ? <button type="button" className="button button-quiet" onClick={() => { setUsePasswordUnlock(!usePasswordUnlock); setPinInput(''); setPinConfirm(''); setUnlockError(''); setPinTarget('new'); }}>{usePasswordUnlock ? 'Back to PIN' : 'Forgot PIN?'}</button> : <span />}
-              {settingPin && <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || !pinConfirm || !unlockPassword || unlocking}><KeyRound /> {unlocking ? 'Checking…' : 'Save PIN'}</button>}
+              {!settingPin ? <button type="button" className="button button-quiet" onClick={() => setUnlockError('Your code can’t be reset. Clear this site’s data in your browser, then import your wallets again with their recovery phrases.')}>Forgot code?</button> : <span />}
+              {settingPin && <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || pinConfirm.length < 4 || (needsMigration && !unlockPassword) || unlocking}><KeyRound /> {unlocking ? 'Checking…' : 'Save code'}</button>}
             </div>
           </form>
         </section>
@@ -816,7 +819,7 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-left"><span>Bitcoin wallet</span><span>/</span><span className="crumb">{title}</span></div>
-          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span>{wallets.length > 0 && <button className="top-icon" aria-label="Lock app" onClick={lockApp}><LockKeyhole /></button>}<button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Your keys are encrypted on this device. Your password is needed to send.')}><CircleHelp /></button></div>
+          <div className="topbar-right"><span className="top-status"><span className="tiny-dot" /> {syncing ? 'Syncing activity' : syncError ? 'Sync issue' : selectedWallet ? 'Wallet ready' : 'No wallet connected'}</span>{wallets.length > 0 && <button className="top-icon" aria-label="Lock app" onClick={lockApp}><LockKeyhole /></button>}<button className="top-icon" aria-label="Wallet help" onClick={() => setToast('Your keys are encrypted on this device. Your 4-digit code is needed to send.')}><CircleHelp /></button></div>
         </header>
 
         <div className="page-wrap">
@@ -945,7 +948,7 @@ function App() {
               </section>
               <section className="card settings-section">
                 <div className="section-head"><div><h2>Security & privacy</h2><span className="sub">Keep custody in your hands</span></div><ShieldCheck size={17} color="#8bda9d" /></div>
-                <div className="setting-row"><div><strong>Encrypted wallet keys</strong><span>Stored in this browser only and locked with your password. Clearing site data removes them, so keep your recovery phrase or private key safe.</span></div><span className="status-pill">On device</span></div>
+                <div className="setting-row"><div><strong>Encrypted wallet keys</strong><span>Stored in this browser only and locked with your 4-digit code. Clearing site data removes them, so keep your recovery phrase or private key safe.</span></div><span className="status-pill">On device</span></div>
               </section>
             </Route>
             <Route component={NotFound} />
@@ -1032,7 +1035,7 @@ function App() {
         <section className="modal" role="dialog" aria-modal="true" aria-labelledby="backup-title">
           <div className="modal-header"><div><h2 id="backup-title">Your recovery phrase</h2><p>Write these 12 words down in order and keep them somewhere safe. Anyone with them can spend this wallet’s bitcoin.</p></div></div>
           <ol className="phrase-grid" aria-label="Recovery phrase">{pendingPhrase.split(' ').map((word, index) => <li key={index}><span>{index + 1}</span>{word}</li>)}</ol>
-          <div className="alert-warning">This is the only time these words are shown. If you lose them and forget your password, the bitcoin can’t be recovered.</div>
+          <div className="alert-warning">This is the only time these words are shown. If you lose them and forget your code, the bitcoin can’t be recovered.</div>
           <label className="privacy-consent"><input type="checkbox" checked={phraseSaved} onChange={(event) => setPhraseSaved(event.target.checked)} /><span>I’ve written down my 12-word recovery phrase.</span></label>
           {walletError && <div className="alert-warning" role="alert">{walletError}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9 }}><button type="button" className="button button-quiet" disabled={working} onClick={closeWalletModal}>Cancel</button><button type="button" className="button button-primary" disabled={!phraseSaved || working} onClick={() => void finishCreateWallet()}><Check /> {working ? 'Saving…' : 'Finish'}</button></div>
@@ -1040,7 +1043,7 @@ function App() {
       </div>}
 
       {modal === 'review' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { setModal(null); setSendPassword(''); } }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <div className="modal-header"><div><h2 id="review-title">Review transfer</h2><p>Enter your wallet password to sign and send.</p></div><button className="icon-button" onClick={() => { setModal(null); setSendPassword(''); }} aria-label="Close dialog"><X /></button></div>
+        <div className="modal-header"><div><h2 id="review-title">Review transfer</h2><p>Enter your 4-digit code to sign and send.</p></div><button className="icon-button" onClick={() => { setModal(null); setSendPassword(''); }} aria-label="Close dialog"><X /></button></div>
         <div className="review-box">
           <div className="review-line"><span>Recipient</span><strong>{destination}</strong></div>
           <div className="review-line"><span>Amount</span><strong>{sendMax ? `≈ ${Number(amount).toFixed(8)} BTC (whole balance, minus fee)` : `${Number(amount).toFixed(8)} BTC`}</strong></div>
@@ -1049,7 +1052,7 @@ function App() {
           <div className="review-line"><span>Fee rate</span><strong>{feeEstimates ? `${feeRate === 'slow' ? feeEstimates.economyFee : feeRate === 'fast' ? feeEstimates.fastestFee : feeEstimates.halfHourFee} sat/vB` : 'Wallet will estimate'}</strong></div>
           <div className="review-line"><span>From address</span><strong>{selectedWallet ? shortAddress(selectedWallet.address) : 'No wallet selected'}</strong></div>
         </div>
-        <div className="field"><label htmlFor="send-password">Wallet password</label><input id="send-password" type="password" className="field-input" value={sendPassword} onChange={(e) => setSendPassword(e.target.value)} autoComplete="current-password" placeholder="Enter your password" /></div>
+        <div className="field"><label htmlFor="send-password">4-digit code</label><input id="send-password" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={6} className="field-input" value={sendPassword} onChange={(e) => setSendPassword(e.target.value.replace(/\D/g, ''))} autoComplete="off" placeholder="••••" /></div>
         <div className="alert-warning">Bitcoin transactions can’t be reversed. Check the recipient address before sending.</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => { setModal(null); setSendPassword(''); }}>Edit transfer</button><button className="button button-primary" disabled={sending || !sendPassword} onClick={() => void signAndSend()}>{sending ? 'Signing & sending…' : 'Sign & send'} <ArrowUpRight /></button></div>
       </section></div>}

@@ -28,6 +28,7 @@ function openLockedApp(pin: string) {
     balanceSats: null, pendingSats: null, vault: { data: 'test-vault' },
   }]));
   localStorage.setItem('satoshi-app-pin', JSON.stringify({ v: 1, hash: pin }));
+  localStorage.setItem('satoshi-vault-pin', '1');
   render(<App />);
 }
 
@@ -60,5 +61,22 @@ describe('automatic PIN unlock', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     tapDigits('56');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
+describe('4-digit code replaces the password', () => {
+  it('shows the create-code screen first on a fresh open, with no password field', () => {
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Create your 4-digit code' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
+  });
+
+  it('asks for the old password once when wallets were saved with a password', () => {
+    localStorage.setItem('satoshi-wallets', JSON.stringify([{
+      id: 'w', address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', label: 'Old', accessMode: 'address',
+      network: 'bitcoin', balanceSats: null, pendingSats: null, vault: { data: 'x' },
+    }]));
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Create your 4-digit code' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Old wallet password (one time)')).toBeInTheDocument();
   });
 });
