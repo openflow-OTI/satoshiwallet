@@ -41,6 +41,10 @@ export type Database = {
         Args: { p_address: string; p_device_token: string }
         Returns: boolean
       }
+      release_wallet_address: {
+        Args: { p_address: string; p_device_token: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

@@ -15,6 +15,20 @@
       "when": 1796067489484,
       "tag": "0001_claim_once_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796067659373,
+      "tag": "0002_release_wallet_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796067680267,
+      "tag": "0003_disable_release_wallet_address",
+      "breakpoints": true
     }
   ]
 }

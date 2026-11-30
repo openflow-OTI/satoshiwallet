@@ -1,0 +1,2 @@
+REVOKE EXECUTE ON FUNCTION public.release_wallet_address(text, text) FROM anon, authenticated, public;
+COMMENT ON FUNCTION public.release_wallet_address(text, text) IS 'DEPRECATED: unused, owner chose once-ever claims';
