@@ -12,6 +12,7 @@ import NotFound from '@/components/not-found';
 import {
   fetchAddressBalance,
   fetchFeeEstimates,
+  fetchHistoricalPriceUsd,
   fetchMarketPriceUsd,
   fetchTipHeight,
   fetchTransactionPage,
@@ -99,6 +100,8 @@ function formatAmount(sats: number | null | undefined, unit: string) {
     ? `${Math.round(sats).toLocaleString()} sats`
     : `${formatBtc(sats)} BTC`;
 }
+
+const TX_PRICES_KEY = 'satoshi-tx-prices';
 
 function formatUsd(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value)) return '—';
@@ -206,6 +209,9 @@ function App() {
   const transactionsRef = useRef<ChainTransaction[]>([]);
   const [transactionCount, setTransactionCount] = useState<number | null>(null);
   const [priceUsd, setPriceUsd] = useState<number | null>(null);
+  const [txPrices, setTxPrices] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(TX_PRICES_KEY) ?? '{}') as Record<string, number>; } catch { return {}; }
+  });
   const [priceError, setPriceError] = useState('');
   const [priceLoading, setPriceLoading] = useState(true);
   const [tipHeight, setTipHeight] = useState<number | null>(null);
@@ -380,6 +386,34 @@ function App() {
   }, [modal]);
 
   const title = navItems.find((item) => item.href === location)?.label ?? 'Overview';
+
+  // Past prices never change: cache each confirmed transaction's BTC/USD price at its block time.
+  useEffect(() => {
+    const missing = transactions.filter((t) => t.timestamp != null && txPrices[t.txid] == null);
+    if (!missing.length) return;
+    let active = true;
+    void (async () => {
+      for (const t of missing) {
+        if (!active) return;
+        try {
+          const value = await fetchHistoricalPriceUsd(t.timestamp! / 1000);
+          if (!active) return;
+          setTxPrices((current) => {
+            const next = { ...current, [t.txid]: value };
+            try { localStorage.setItem(TX_PRICES_KEY, JSON.stringify(next)); } catch { /* storage full */ }
+            return next;
+          });
+        } catch { /* falls back to the current price until it loads */ }
+      }
+    })();
+    return () => { active = false; };
+  }, [transactions, txPrices]);
+
+  // USD value at the time of the transaction; pending ones use the current price.
+  const txUsd = (t: ChainTransaction, sats = t.amountSats) => {
+    const rate = txPrices[t.txid] ?? priceUsd;
+    return rate == null ? null : sats / 100_000_000 * rate;
+  };
 
   useEffect(() => {
     let active = true;
@@ -828,7 +862,7 @@ function App() {
                   {transactions.length ? <div className={`transaction-list ${settings.compact ? 'compact' : ''}`}>{transactions.slice(0, 5).map((transaction) => <div className="transaction-row" key={transaction.txid}>
                     <span className={`transaction-icon ${transaction.direction}`} aria-hidden="true">{transaction.direction === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
                     <div className="transaction-main"><strong>{transaction.direction === 'in' ? 'Received bitcoin' : 'Sent bitcoin'}</strong><span>{formatDate(transaction.timestamp)} · {transaction.status} {transaction.confirmations ? `· ${transaction.confirmations} conf.` : ''}</span></div>
-                    <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{priceUsd == null ? 'USD unavailable' : formatUsd(transaction.amountSats / 100_000_000 * priceUsd)}</span></div>
+                    <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{txUsd(transaction) == null ? 'USD unavailable' : formatUsd(txUsd(transaction))}</span></div>
                   </div>)}</div> : <EmptyState icon={ArrowLeftRight} title={syncing ? 'Loading transactions' : syncError ? 'Chain data is unavailable' : 'Nothing to show yet'} description={selectedWallet ? syncError || 'No transactions yet.' : 'Add a wallet to see recent activity.'} />}
                 </section>
               </div>
@@ -853,12 +887,12 @@ function App() {
                     <span>{formatDate(transaction.timestamp)} · {transaction.direction === 'in' ? 'From' : 'To'} {transaction.counterparty}</span>
                     <button type="button" className="txid-link receipt-open" onClick={() => { setReceiptTx(transaction); setModal('receipt'); }}><FileText size={12} /> View receipt · {shortAddress(transaction.txid)}</button>
                   </div>
-                  <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{priceUsd == null ? 'USD unavailable' : `${formatUsd(transaction.amountSats / 100_000_000 * priceUsd)} est.`}</span>{transaction.direction === 'out' && <small>Fee {formatBtc(transaction.feeSats)} BTC</small>}</div>
+                  <div className="transaction-value"><strong className={`transaction-amount ${transaction.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{transaction.direction === 'in' ? '+' : '−'}{formatAmount(transaction.amountSats, displayUnit)}</strong><span className={`transaction-usd ${transaction.direction === 'in' ? 'usd-received' : 'usd-debited'}`}>{txUsd(transaction) == null ? 'USD unavailable' : formatUsd(txUsd(transaction))}</span>{transaction.direction === 'out' && <small>Fee {formatBtc(transaction.feeSats)} BTC</small>}</div>
                 </article>)}</div> : <div className="empty-state" style={{ margin: '4px 18px 18px' }}><div className="empty-icon"><FileClock /></div><h3>{syncError ? 'Could not load transactions' : historySearch || historyFilter !== 'all' ? 'No matching transactions' : 'No transactions yet'}</h3><p>{syncError || (selectedWallet ? 'No transactions found yet.' : 'Create or import a wallet to view transaction history.')}</p><button className="button button-secondary" onClick={() => setLocation('/wallets')}>Manage wallets</button></div>}
                 {hasMore && <div className="history-load"><button className="button button-secondary" onClick={loadMoreTransactions} disabled={loadingOlder}>{loadingOlder ? 'Loading older transactions…' : 'Load earlier transactions'}</button></div>}
               </section>
               {sentTxid && <div className="notice" style={{ marginTop: 15 }}><Check /><div><strong>Transaction submitted</strong><span><a className="txid-link" href={`${selectedWallet?.network === 'testnet' ? 'https://mempool.space/testnet' : 'https://mempool.space'}/tx/${sentTxid}`} target="_blank" rel="noreferrer">{shortAddress(sentTxid)} <ExternalLink size={12} /></a> · Waiting for the network to confirm it.</span></div></div>}
-              <div className="notice" style={{ marginTop: 15 }}><Info /><div><strong>USD values are estimates</strong><span>USD estimates use the current BTC exchange rate.</span></div></div>
+              <div className="notice" style={{ marginTop: 15 }}><Info /><div><strong>USD values are estimates</strong><span>USD values use the BTC price at the time of each transaction.</span></div></div>
             </Route>
             <Route path="/send">
               <PageTitle eyebrow="Bitcoin transfer" title="Prepare a send" description="Review the recipient, amount, and network fee before approval." />
@@ -1029,7 +1063,7 @@ function App() {
             <span className={`doc-icon ${receiptTx.direction}`}>{receiptTx.direction === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
             <h2 id="receipt-title">{receiptTx.direction === 'in' ? 'Bitcoin received' : 'Bitcoin sent'}</h2>
             <strong className={`doc-amount ${receiptTx.direction === 'in' ? 'amount-received' : 'amount-sent'}`}>{receiptTx.direction === 'in' ? '+' : '−'}{formatBtc(receiptTx.amountSats)} BTC</strong>
-            <span className="doc-usd">{priceUsd == null ? 'USD unavailable' : `≈ ${formatUsd(receiptTx.amountSats / 100_000_000 * priceUsd)}`}</span>
+            <span className="doc-usd">{txUsd(receiptTx) == null ? 'USD unavailable' : `≈ ${formatUsd(txUsd(receiptTx))}`}</span>
             <span className={`status-pill ${receiptTx.confirmations ? '' : 'status-muted'}`}>{receiptTx.status}</span>
           </div>
           <div className="doc-tear" aria-hidden="true" />
@@ -1056,7 +1090,10 @@ function App() {
         const sent = transactions.filter((t) => t.direction === 'out').reduce((sum, t) => sum + t.amountSats, 0);
         const fees = transactions.filter((t) => t.direction === 'out').reduce((sum, t) => sum + t.feeSats, 0);
         const times = transactions.map((t) => t.timestamp).filter((t): t is number => t != null);
-        const usd = (sats: number) => priceUsd == null ? '' : formatUsd(sats / 100_000_000 * priceUsd);
+        const sumUsd = (list: ChainTransaction[], fee = false) => {
+          const values = list.map((t) => txUsd(t, fee ? t.feeSats : t.amountSats));
+          return values.some((v) => v == null) ? '' : formatUsd(values.reduce<number>((a, v) => a + (v ?? 0), 0));
+        };
         return <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
           <section className="modal doc-modal statement-modal print-area" role="dialog" aria-modal="true" aria-labelledby="statement-title">
             <div className="doc-head">
@@ -1066,19 +1103,19 @@ function App() {
             <div className="statement-title"><span className="eyebrow">Wallet statement</span><h2 id="statement-title">{selectedWallet.label}</h2><p>{selectedWallet.address}</p><p>{times.length ? `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.min(...times))} – ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.max(...times))}` : 'Pending transactions only'} · {transactions.length} transactions</p></div>
             <div className="statement-summary">
               <div><span>Current balance</span><strong>{formatBtc(selectedWallet.balanceSats)} BTC</strong><small>{formatUsd(walletUsd)}</small></div>
-              <div><span>Total received</span><strong className="amount-received">+{formatBtc(received)}</strong><small>{usd(received)}</small></div>
-              <div><span>Total sent</span><strong className="amount-sent">−{formatBtc(sent)}</strong><small>{usd(sent)}</small></div>
-              <div><span>Fees paid</span><strong>{formatBtc(fees)}</strong><small>{usd(fees)}</small></div>
+              <div><span>Total received</span><strong className="amount-received">+{formatBtc(received)}</strong><small>{sumUsd(transactions.filter((t) => t.direction === 'in'))}</small></div>
+              <div><span>Total sent</span><strong className="amount-sent">−{formatBtc(sent)}</strong><small>{sumUsd(transactions.filter((t) => t.direction === 'out'))}</small></div>
+              <div><span>Fees paid</span><strong>{formatBtc(fees)}</strong><small>{sumUsd(transactions.filter((t) => t.direction === 'out'), true)}</small></div>
             </div>
             <div className="statement-list">
               {transactions.map((t) => <button type="button" className="statement-row" key={t.txid} onClick={() => { setReceiptTx(t); setModal('receipt'); }}>
                 <span className={`transaction-icon ${t.direction}`} aria-hidden="true">{t.direction === 'in' ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
                 <span className="statement-main"><strong>{t.direction === 'in' ? 'Received' : 'Sent'} · {t.status}</strong><small>{formatDate(t.timestamp)} · {shortAddress(t.txid)}</small></span>
-                <span className="statement-value"><strong className={t.direction === 'in' ? 'amount-received' : 'amount-sent'}>{t.direction === 'in' ? '+' : '−'}{formatBtc(t.amountSats)}</strong><small>{usd(t.amountSats)}</small></span>
+                <span className="statement-value"><strong className={t.direction === 'in' ? 'amount-received' : 'amount-sent'}>{t.direction === 'in' ? '+' : '−'}{formatBtc(t.amountSats)}</strong><small>{txUsd(t) == null ? '' : formatUsd(txUsd(t))}</small></span>
               </button>)}
             </div>
             {hasMore && <p className="doc-foot no-print">Load earlier transactions in History to include them here.</p>}
-            <p className="doc-foot">Statement generated {formatDate(Date.now())} · USD values use the current BTC rate · Satoshi Wallet</p>
+            <p className="doc-foot">Statement generated {formatDate(Date.now())} · USD values use the BTC price at each transaction’s time · Satoshi Wallet</p>
             <div className="doc-actions no-print">
               <button className="button button-quiet" onClick={() => setModal(null)}>Close</button>
               <button className="button button-primary" onClick={printDocument}><Printer /> Save / Print</button>

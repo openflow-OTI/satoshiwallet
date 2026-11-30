@@ -147,6 +147,17 @@ export async function fetchMarketPriceUsd() {
   return prices.USD;
 }
 
+/** USD price of 1 BTC at a past unix time (seconds). */
+export async function fetchHistoricalPriceUsd(timestamp: number) {
+  const prices = await getJson<{ USD?: number }>(
+    `/api/bitcoin/historical-price?timestamp=${Math.floor(timestamp)}`,
+  );
+  if (!prices.USD || !Number.isFinite(prices.USD)) {
+    throw new Error('The historical Bitcoin price is not available right now.');
+  }
+  return prices.USD;
+}
+
 export async function fetchTipHeight(network: WalletNetwork) {
   const response = await fetchWithTimeout(`${apiBase(network)}/blocks/tip/height`);
   if (!response.ok) {

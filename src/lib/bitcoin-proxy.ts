@@ -139,3 +139,41 @@ export async function broadcastRawTransaction(network: BitcoinNetwork, txHex: st
   }
   return providerError();
 }
+
+/** BTC/USD price at a past moment (unix seconds). Past prices never change, so responses are cached long. */
+export async function fetchHistoricalUsdPrice(timestamp: number) {
+  const day = new Date(timestamp * 1000).toISOString().slice(0, 10);
+  const providers: PriceProvider[] = [
+    {
+      url: `https://mempool.space/api/v1/historical-price?currency=USD&timestamp=${timestamp}`,
+      readUsd: (body) => {
+        const prices = (body as { prices?: { USD?: unknown }[] } | null)?.prices;
+        const value = Array.isArray(prices) ? prices[0]?.USD : undefined;
+        return typeof value === "number" ? value : undefined;
+      },
+    },
+    {
+      url: `https://api.coinbase.com/v2/prices/BTC-USD/spot?date=${day}`,
+      readUsd: (body) => {
+        const value = (body as { data?: { amount?: unknown } } | null)?.data?.amount;
+        return typeof value === "string" ? Number(value) : undefined;
+      },
+    },
+  ];
+  for (const provider of providers) {
+    try {
+      const upstream = await fetch(provider.url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!upstream.ok) continue;
+      const usd = provider.readUsd(await upstream.json());
+      if (usd !== undefined && Number.isFinite(usd) && usd > 0) {
+        return Response.json({ USD: usd }, { headers: { "Cache-Control": "public, max-age=86400" } });
+      }
+    } catch {
+      // Try the next price source.
+    }
+  }
+  return providerError();
+}
