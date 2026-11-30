@@ -76,7 +76,8 @@ Open the Vercel URL and check these:
   name: `<project-name>.vercel.app`. Two-part names such as `satoshi.wallet.vercel.app` are not
   served — they answer 404. Checked on 2026-11-30 with `curl`: `satoshi.wallet.vercel.app` and a
   random `randomxyz9.wallet.vercel.app` both returned 404, while `satoshiwallet-sigma.vercel.app`
-  returned the app.
+  returned the app. Vercel's own rename box says the same thing: `"<scope>" does not have access
+  to "*.wallet.vercel.app" domains` — the parent part belongs to Vercel, not to the account.
 - Clean names are already taken by other people: `satoshi-wallet.vercel.app` and
   `satoshiwallet.vercel.app` both serve different sites. Check any name you want before renaming:
   `curl -s -o /dev/null -w '%{http_code}\n' https://<name>.vercel.app/` — `404` means it is free.
