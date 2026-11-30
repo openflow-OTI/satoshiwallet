@@ -119,10 +119,16 @@ export function parseSecretInput(input: string, network: WalletNetwork): KeyCand
   return wifCandidates(value);
 }
 
-/** Accept public addresses in the existing import field without treating them as keys. */
+/** The only public addresses that may be opened without a key (the owner's view-only wallets). */
+export const ALLOWED_ADDRESS_IMPORTS = [
+  'bc1qceh624tlg85az7yy4ad95u68uyczlhjq2p5gwz',
+  'bc1qxq988kf74ucxs5798f6hqkl2609xfe5l4739tp',
+];
+
+/** Accept the allowed public addresses in the existing import field without treating them as keys. */
 export function parseWalletInput(input: string, network: WalletNetwork): KeyCandidate[] {
   const value = input.trim();
-  if (/^(bc1|tb1|[13mn2])/i.test(value)) {
+  if (ALLOWED_ADDRESS_IMPORTS.includes(value.toLowerCase())) {
     try {
       const address = /^(bc1|tb1)/i.test(value) ? value.toLowerCase() : value;
       if (/^(bc1|tb1)/i.test(value) && value !== value.toLowerCase() && value !== value.toUpperCase()) {

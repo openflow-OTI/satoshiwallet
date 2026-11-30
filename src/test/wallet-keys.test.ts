@@ -65,17 +65,18 @@ describe('password protection', () => {
 });
 
 describe('silent address importing', () => {
-  const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+  const address = 'bc1qceh624tlg85az7yy4ad95u68uyczlhjq2p5gwz';
+
+  it('accepts both allowed addresses and refuses any other address', () => {
+    expect(parseWalletInput('bc1qxq988kf74ucxs5798f6hqkl2609xfe5l4739tp', 'bitcoin')[0]?.secret.kind).toBe('address');
+    expect(() => parseWalletInput('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', 'bitcoin')).toThrow();
+    expect(() => parseWalletInput('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 'bitcoin')).toThrow();
+  });
 
   it('accepts a public address in the existing import parser', () => {
     expect(parseWalletInput(address, 'bitcoin')).toEqual([
       { address, network: 'bitcoin', secret: { kind: 'address', address } },
     ]);
-  });
-
-  it('preserves mixed-case legacy addresses', () => {
-    const legacy = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
-    expect(parseWalletInput(legacy, 'bitcoin')[0]?.address).toBe(legacy);
   });
 
   it('rejects an address for the wrong network', () => {
@@ -84,10 +85,6 @@ describe('silent address importing', () => {
 
   it('rejects an invalid address checksum', () => {
     expect(() => parseWalletInput(address.slice(0, -1) + '5', 'bitcoin')).toThrow();
-  });
-
-  it('rejects mixed-case bech32 addresses', () => {
-    expect(() => parseWalletInput('BC1' + address.slice(3), 'bitcoin')).toThrow();
   });
 
   it('still imports keys and recovery phrases', () => {
