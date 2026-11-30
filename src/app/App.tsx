@@ -300,8 +300,28 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [locked, wallets.length, settingPin, pinTarget]);
 
+  // Check after each completed PIN candidate; keep shorter candidates editable for 5–6 digit PINs.
+  useEffect(() => {
+    if (!locked || settingPin || !pinRecord || !isValidPin(pinInput)) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void verifyPin(pinRecord, pinInput).then((matches) => {
+        if (cancelled) return;
+        if (matches) finishUnlock();
+        else {
+          setUnlockError('Incorrect PIN.');
+          if (pinInput.length === 6) setPinInput('');
+        }
+      }).catch(() => {
+        if (!cancelled) setUnlockError('Could not check your PIN. Please try again.');
+      });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [locked, settingPin, pinRecord, pinInput]);
+
   async function unlockApp(event: FormEvent) {
     event.preventDefault();
+    if (!settingPin) return;
     if (!wallets.length) { setLocked(false); return; }
     setUnlocking(true);
     setUnlockError('');
@@ -732,7 +752,7 @@ function App() {
             {unlockError && <div className="alert-warning" role="alert">{unlockError}</div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 9, marginTop: 14 }}>
               {pinRecord ? <button type="button" className="button button-quiet" onClick={() => { setUsePasswordUnlock(!usePasswordUnlock); setPinInput(''); setPinConfirm(''); setUnlockError(''); setPinTarget('new'); }}>{usePasswordUnlock ? 'Back to PIN' : 'Forgot PIN?'}</button> : <span />}
-              <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || (settingPin && (!pinConfirm || !unlockPassword)) || unlocking}><KeyRound /> {unlocking ? 'Checking…' : settingPin ? 'Save PIN' : 'Unlock'}</button>
+              {settingPin && <button type="submit" className="button button-primary" disabled={pinInput.length < 4 || !pinConfirm || !unlockPassword || unlocking}><KeyRound /> {unlocking ? 'Checking…' : 'Save PIN'}</button>}
             </div>
           </form>
         </section>
