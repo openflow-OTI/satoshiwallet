@@ -15,7 +15,7 @@
 - [ ] Saved contacts / address book
 - [ ] Receive request with a set amount in the QR
 - [ ] Naira (₦) / choose currency alongside USD
-- [ ] BTC price chart on Overview
+- [x] BTC price chart on Overview
 - [ ] Price alerts
 - [ ] Speed up a stuck transaction (fee bump)
 

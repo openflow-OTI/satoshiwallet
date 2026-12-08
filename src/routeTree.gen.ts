@@ -17,6 +17,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as WalletsRouteImport } from './routes/wallets'
 import { Route as ApiHealthzRouteImport } from './routes/api/healthz'
 import { Route as ApiBitcoinHistoricalPriceRouteImport } from './routes/api/bitcoin/historical-price'
+import { Route as ApiBitcoinPriceChartRouteImport } from './routes/api/bitcoin/price-chart'
 import { Route as ApiBitcoinPricesRouteImport } from './routes/api/bitcoin/prices'
 import { Route as ApiBitcoinNetworkTxRouteImport } from './routes/api/bitcoin/$network/tx'
 import { Route as ApiBitcoinNetworkAddressAddressRouteImport } from './routes/api/bitcoin/$network/address/$address'
@@ -67,6 +68,11 @@ const ApiBitcoinHistoricalPriceRoute =
     path: '/api/bitcoin/historical-price',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiBitcoinPriceChartRoute = ApiBitcoinPriceChartRouteImport.update({
+  id: '/api/bitcoin/price-chart',
+  path: '/api/bitcoin/price-chart',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBitcoinPricesRoute = ApiBitcoinPricesRouteImport.update({
   id: '/api/bitcoin/prices',
   path: '/api/bitcoin/prices',
@@ -123,6 +129,7 @@ export interface FileRoutesByFullPath {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/historical-price': typeof ApiBitcoinHistoricalPriceRoute
+  '/api/bitcoin/price-chart': typeof ApiBitcoinPriceChartRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
@@ -141,6 +148,7 @@ export interface FileRoutesByTo {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/historical-price': typeof ApiBitcoinHistoricalPriceRoute
+  '/api/bitcoin/price-chart': typeof ApiBitcoinPriceChartRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/wallets': typeof WalletsRoute
   '/api/healthz': typeof ApiHealthzRoute
   '/api/bitcoin/historical-price': typeof ApiBitcoinHistoricalPriceRoute
+  '/api/bitcoin/price-chart': typeof ApiBitcoinPriceChartRoute
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/historical-price'
+    | '/api/bitcoin/price-chart'
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/historical-price'
+    | '/api/bitcoin/price-chart'
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/wallets'
     | '/api/healthz'
     | '/api/bitcoin/historical-price'
+    | '/api/bitcoin/price-chart'
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   WalletsRoute: typeof WalletsRoute
   ApiHealthzRoute: typeof ApiHealthzRoute
   ApiBitcoinHistoricalPriceRoute: typeof ApiBitcoinHistoricalPriceRoute
+  ApiBitcoinPriceChartRoute: typeof ApiBitcoinPriceChartRoute
   ApiBitcoinPricesRoute: typeof ApiBitcoinPricesRoute
   ApiBitcoinNetworkTxRoute: typeof ApiBitcoinNetworkTxRoute
   ApiBitcoinNetworkAddressAddressRoute: typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       path: '/api/bitcoin/historical-price'
       fullPath: '/api/bitcoin/historical-price'
       preLoaderRoute: typeof ApiBitcoinHistoricalPriceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/bitcoin/price-chart': {
+      id: '/api/bitcoin/price-chart'
+      path: '/api/bitcoin/price-chart'
+      fullPath: '/api/bitcoin/price-chart'
+      preLoaderRoute: typeof ApiBitcoinPriceChartRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/bitcoin/prices': {
@@ -401,6 +421,7 @@ const rootRouteChildren: RootRouteChildren = {
   WalletsRoute: WalletsRoute,
   ApiHealthzRoute: ApiHealthzRoute,
   ApiBitcoinHistoricalPriceRoute: ApiBitcoinHistoricalPriceRoute,
+  ApiBitcoinPriceChartRoute: ApiBitcoinPriceChartRoute,
   ApiBitcoinPricesRoute: ApiBitcoinPricesRoute,
   ApiBitcoinNetworkTxRoute: ApiBitcoinNetworkTxRoute,
   ApiBitcoinNetworkAddressAddressRoute:

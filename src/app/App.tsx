@@ -10,6 +10,7 @@ import {
   Trash2, Wallet as WalletIcon, X,
 } from 'lucide-react';
 import NotFound from '@/components/not-found';
+import PriceChart from './PriceChart';
 import {
   fetchAddressBalance,
   fetchFeeEstimates,
@@ -176,7 +177,7 @@ function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
   const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem('satoshi-selected-wallet') || '');
-  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | 'receipt' | 'statement' | null>(null);
+  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | 'receipt' | 'statement' | 'price-chart' | null>(null);
   const [receiptTx, setReceiptTx] = useState<ChainTransaction | null>(null);
   const [toast, setToast] = useState('');
   const [secretInput, setSecretInput] = useState('');
@@ -859,7 +860,7 @@ function App() {
               </section>
               <div className="stat-row">
                 <div className="card mini-stat"><span>On-chain balance</span><strong>{selectedWallet?.balanceSats == null ? 'Not synced' : formatAmount(selectedWallet.balanceSats, displayUnit)}</strong><em>{syncing ? 'Checking the Bitcoin network' : syncError || (selectedWallet ? 'Confirmed balance' : 'No wallet selected')}</em></div>
-                <div className="card mini-stat"><span>Bitcoin price</span><strong>{formatUsd(priceUsd)}</strong><em>{priceUsd == null ? priceLoading ? 'Loading live market quote' : priceError || 'Market quote unavailable' : 'Current BTC/USD rate · live market data'}</em></div>
+                <div className="card mini-stat mini-stat-clickable" role="button" tabIndex={0} aria-label="Open Bitcoin price chart" onClick={() => setModal('price-chart')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModal('price-chart'); } }}><span>Bitcoin price</span><strong>{formatUsd(priceUsd)}</strong><em>{priceUsd == null ? priceLoading ? 'Loading live market quote' : priceError || 'Market quote unavailable' : 'Current BTC/USD rate · live market data'}</em></div>
                 <div className="card mini-stat"><span>Latest block</span><strong>{tipHeight?.toLocaleString() ?? '—'}</strong><em>{tipHeight ? 'Bitcoin network height' : 'Awaiting network sync'}</em></div>
               </div>
               <div className="overview-grid">
@@ -1059,6 +1060,12 @@ function App() {
         <div className="alert-warning">Bitcoin transactions can’t be reversed. Check the recipient address before sending.</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => { setModal(null); setSendPassword(''); }}>Edit transfer</button><button className="button button-primary" disabled={sending || !sendPassword} onClick={() => void signAndSend()}>{sending ? 'Signing & sending…' : 'Sign & send'} <ArrowUpRight /></button></div>
       </section></div>}
+      {modal === 'price-chart' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+        <section className="modal price-chart-modal" role="dialog" aria-modal="true" aria-labelledby="price-chart-title">
+          <div className="modal-header"><div><h2 id="price-chart-title">Bitcoin price</h2><p>Tap or drag on the chart to see the price at any time.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
+          <PriceChart />
+        </section>
+      </div>}
       {modal === 'receipt' && receiptTx && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
         <section className="modal doc-modal print-area" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
           <div className="doc-head">

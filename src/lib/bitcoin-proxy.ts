@@ -177,3 +177,38 @@ export async function fetchHistoricalUsdPrice(timestamp: number) {
   }
   return providerError();
 }
+
+export const CHART_RANGES = {
+  "1D": { seconds: 86400, granularity: 300 },
+  "7D": { seconds: 7 * 86400, granularity: 3600 },
+  "1M": { seconds: 30 * 86400, granularity: 21600 },
+  "1Y": { seconds: 365 * 86400, granularity: 86400 },
+} as const;
+export type ChartRange = keyof typeof CHART_RANGES;
+
+/** Returns [unixSeconds, closeUsd] points, oldest first, from Coinbase candles (max 300 per request). */
+export async function fetchPriceChart(range: ChartRange) {
+  const { seconds, granularity } = CHART_RANGES[range];
+  const end = Math.floor(Date.now() / 1000);
+  const start = end - seconds;
+  const step = granularity * 300;
+  const windows: [number, number][] = [];
+  for (let s = start; s < end; s += step) windows.push([s, Math.min(s + step, end)]);
+  try {
+    const results = await Promise.all(windows.map(async ([s, e]) => {
+      const url = `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=${granularity}&start=${new Date(s * 1000).toISOString()}&end=${new Date(e * 1000).toISOString()}`;
+      const upstream = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "satoshi-wallet" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (!upstream.ok) throw new Error(String(upstream.status));
+      return (await upstream.json()) as number[][];
+    }));
+    const seen = new Set<number>();
+    const points = results.flat()
+      .filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[4]) && !seen.has(c[0]) && seen.add(c[0]))
+      .map((c) => [c[0], c[4]] as [number, number])
+      .sort((a, b) => a[0] - b[0]);
+    if (points.length < 2) return providerError();
+    return Response.json({ points }, { headers: { "Cache-Control": "public, max-age=120" } });
+  } catch {
+    return providerError();
+  }
+}
