@@ -1135,13 +1135,3 @@ input, textarea, [contenteditable="true"] {
 .detail-row strong { display:block;color:#eef5ec;font:500 15px var(--app-font-mono); }
 .detail-row em { display:block;color:#8a968a;font-size:13px;font-style:normal;margin-top:3px; }
 .detail-right { text-align:right; }
-
-/* Two-tone text: numbers/values stay white, labels & titles blue, captions soft blue. */
-:root { --text-blue:#5aa9ff; --text-blue-soft:#7f9fc4; }
-.label-soft, .mini-stat span, .balance-stat span, .detail-grid span, .detail-title,
-.section-head .sub, .breadcrumb, .setting-row strong { color:var(--text-blue); }
-.mini-stat em, .detail-row em, .price-chart-head em, .price-chart-range,
-.modal-header p, .setting-row span { color:var(--text-blue-soft); }
-.detail-row strong:first-child, .mini-stat-chevron { color:var(--text-blue); }
-.detail-right strong { color:#eef5ec; }
-.topbar-left span:first-child { color:var(--text-blue); }
