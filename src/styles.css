@@ -1095,3 +1095,13 @@ body,.app-shell { font-size:14px; }
 .pin-key svg { width:22px;height:22px; }
 .pin-hint { margin:10px 0 0;color:#7a8fa8;font-size:13px;text-align:center; }
 @media(max-width:700px) { .pin-key { height:52px;font-size:20px; } .pin-dots { min-height:52px; } }
+
+/* No long-press select/copy anywhere; text fields stay usable. */
+html, body, body * {
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+}
