@@ -848,8 +848,8 @@ function App() {
                     <span>{selectedWallet?.label ?? 'Manage wallets'}</span><ChevronDown size={14} />
                   </button>
                 </div>
-                <div className="balance-value" data-testid="text-wallet-balance">{selectedWallet?.balanceSats == null ? '—' : hideBalance ? '••••••' : displayUnit === 'sat' ? Math.round(selectedWallet.balanceSats).toLocaleString() : formatBtc(selectedWallet.balanceSats)}<span className="unit">{selectedWallet?.balanceSats == null ? 'BTC balance unavailable' : displayUnit === 'sat' ? 'sats' : 'BTC'}</span></div>
-                <div className="balance-sub balance-usd">{hideBalance ? '••••••' : formatUsd(walletUsd)} <span>approximate USD value</span></div>
+                <div className={`balance-value ${displayUnit === 'USD' ? 'balance-value-dollar' : ''}`} data-testid="text-wallet-balance">{selectedWallet?.balanceSats == null ? '—' : hideBalance ? '••••••' : displayUnit === 'USD' ? formatUsd(walletUsd) : displayUnit === 'sat' ? Math.round(selectedWallet.balanceSats).toLocaleString() : formatBtc(selectedWallet.balanceSats)}<span className="unit">{displayUnit === 'USD' ? walletUsd == null ? 'USD value unavailable' : 'USD' : selectedWallet?.balanceSats == null ? 'BTC balance unavailable' : displayUnit === 'sat' ? 'sats' : 'BTC'}</span></div>
+                <div className="balance-sub balance-usd">{hideBalance ? '••••••' : displayUnit === 'USD' ? formatAmount(selectedWallet?.balanceSats, 'BTC') : formatUsd(walletUsd)} {displayUnit !== 'USD' && <span>approximate USD value</span>}</div>
                 <div className="balance-sub">{selectedWallet ? shortAddress(selectedWallet.address) : 'Create or import a wallet to get started'}</div>
                 <div className="balance-bottom">
                   <div className="balance-stat"><span>Pending</span><strong>{formatAmount(selectedWallet?.pendingSats, displayUnit)}</strong></div>
@@ -939,7 +939,7 @@ function App() {
               <PageTitle eyebrow="Your preferences" title="Settings" description="Tune display and network preferences on this device." />
               <section className="card settings-section">
                 <div className="section-head"><div><h2>Display</h2><span className="sub">Numbers and visual density</span></div><SlidersHorizontal size={16} color="#8bda9d" /></div>
-                <div className="setting-row"><div><strong>Display unit</strong><span>Choose the Bitcoin denomination used for balances and amounts.</span></div><select className="select-control" value={displayUnit} onChange={(e) => { setDisplayUnit(e.target.value); setToast(`Display unit set to ${e.target.value}`); }}><option>BTC</option><option>sat</option></select></div>
+                <div className="setting-row"><div><strong>Display unit</strong><span>Choose BTC, sats, or the dashboard’s USD value.</span></div><select aria-label="Display unit" className="select-control" value={displayUnit} onChange={(e) => { setDisplayUnit(e.target.value); setToast(`Display unit set to ${e.target.value}`); }}><option>BTC</option><option>sat</option><option value="USD">USD ($)</option></select></div>
                 <div className="setting-row"><div><strong>Hide balances</strong><span>Mask amounts while keeping addresses visible.</span></div><button className={`toggle ${hideBalance ? 'on' : ''}`} aria-label="Toggle balance visibility" aria-pressed={hideBalance} onClick={() => setHideBalance(!hideBalance)} /></div>
                 <div className="setting-row"><div><strong>Compact transaction rows</strong><span>Use a denser layout for on-chain receipts.</span></div><button className={`toggle ${settings.compact ? 'on' : ''}`} aria-label="Toggle compact transaction rows" aria-pressed={settings.compact} onClick={() => setSettings({ ...settings, compact: !settings.compact })} /></div>
               </section>

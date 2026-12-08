@@ -974,6 +974,8 @@ body,.app-shell { font-size:14px; }
 .input-suffix { font-size:14px; }
 .balance-value { font-size:clamp(40px,4vw,50px); }
 .balance-usd { font-size:18px; }
+.balance-value.balance-value-dollar { font-size:54px;letter-spacing:0;line-height:1.15;overflow-wrap:anywhere; }
+.balance-value-dollar .unit { display:inline-block; }
 .mini-stat strong { font-size:18px;line-height:1.3; }
 .transaction-main strong { font-size:13px; }
 .transaction-value strong { font-size:14px; }
@@ -988,6 +990,7 @@ body,.app-shell { font-size:14px; }
   .overview-action-copy strong { font-size:15px; }
   .overview-action-copy small { font-size:11px; }
   .balance-value { font-size:clamp(38px,10vw,44px); }
+  .balance-value.balance-value-dollar { font-size:46px; }
   .balance-value .unit { font-size:12px; }
   .balance-stat { font-size:11px; }
   .balance-stat strong { font-size:12px; }
