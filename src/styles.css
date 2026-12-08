@@ -1135,3 +1135,31 @@ input, textarea, [contenteditable="true"] {
 .detail-row strong { display:block;color:#eef5ec;font:500 15px var(--app-font-mono); }
 .detail-row em { display:block;color:#8a968a;font-size:13px;font-style:normal;margin-top:3px; }
 .detail-right { text-align:right; }
+/* Wallet text hierarchy: original green labels, white values and readable captions. */
+:root {
+  --wallet-text-accent: oklch(0.812 0.169 163.5); /* Original #00e5a0 green. */
+  --wallet-text-value: oklch(0.959 0.016 242);
+  --wallet-text-caption: color-mix(in oklab, var(--wallet-text-value) 72%, transparent);
+}
+.page-heading h1, .section-head h2, .modal-header h2, .detail-title,
+.label-soft, .mini-stat > span, .balance-stat > span, .detail-grid span,
+.setting-row strong, .field > label, .data-table th, .divider-label,
+.statement-title h2, .statement-summary span, .mini-stat-chevron {
+  color: var(--wallet-text-accent);
+}
+.balance-value, .balance-usd, .balance-stat strong, .mini-stat strong,
+.detail-grid strong, .detail-row strong, .price-chart-head strong,
+.review-line strong, .transaction-main strong, .transaction-value strong,
+.address-text, .wallet-info p, .doc-amount, .statement-summary strong,
+.statement-main strong, .statement-value strong {
+  color: var(--wallet-text-value);
+}
+.page-heading p, .section-head .sub, .mini-stat em, .balance-sub,
+.balance-value .unit, .balance-usd span, .modal-header p, .setting-row span,
+.detail-row em, .price-chart-head em, .price-chart-range, .price-chart-msg,
+.field-hint, .review-line, .transaction-main > span, .transaction-value span,
+.transaction-value small, .doc-usd, .doc-foot, .statement-title p,
+.statement-summary small, .statement-main small, .statement-value small,
+.pin-hint {
+  color: var(--wallet-text-caption);
+}
