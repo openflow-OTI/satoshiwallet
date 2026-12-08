@@ -4,13 +4,14 @@ import { Link, Route, Switch, useLocation } from '@/lib/router-compat';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bitcoin, Blocks,
-  Check, ChevronDown, Delete, FileText, Printer, CircleHelp, Clipboard, Copy, Eye, EyeOff,
+  Check, ChevronDown, ChevronRight, Delete, FileText, Printer, CircleHelp, Clipboard, Copy, Eye, EyeOff,
   ExternalLink, FileClock, Info, KeyRound, Layers3, LockKeyhole,
   Plus, Radio, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Trash2, Wallet as WalletIcon, X,
 } from 'lucide-react';
 import NotFound from '@/components/not-found';
 import PriceChart from './PriceChart';
+import LatestBlocks from './LatestBlocks';
 import {
   fetchAddressBalance,
   fetchFeeEstimates,
@@ -177,7 +178,7 @@ function App() {
   const [location, setLocation] = useLocation();
   const [wallets, setWallets] = useState<Wallet[]>(readWallets);
   const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem('satoshi-selected-wallet') || '');
-  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | 'receipt' | 'statement' | 'price-chart' | null>(null);
+  const [modal, setModal] = useState<'import' | 'import-key' | 'create' | 'backup' | 'review' | 'wallet-manager' | 'receipt' | 'statement' | 'price-chart' | 'balance-info' | 'block-info' | null>(null);
   const [receiptTx, setReceiptTx] = useState<ChainTransaction | null>(null);
   const [toast, setToast] = useState('');
   const [secretInput, setSecretInput] = useState('');
@@ -859,9 +860,9 @@ function App() {
                 </div>
               </section>
               <div className="stat-row">
-                <div className="card mini-stat"><span>On-chain balance</span><strong>{selectedWallet?.balanceSats == null ? 'Not synced' : formatAmount(selectedWallet.balanceSats, displayUnit)}</strong><em>{syncing ? 'Checking the Bitcoin network' : syncError || (selectedWallet ? 'Confirmed balance' : 'No wallet selected')}</em></div>
-                <div className="card mini-stat mini-stat-clickable" role="button" tabIndex={0} aria-label="Open Bitcoin price chart" onClick={() => setModal('price-chart')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModal('price-chart'); } }}><span>Bitcoin price</span><strong>{formatUsd(priceUsd)}</strong><em>{priceUsd == null ? priceLoading ? 'Loading live market quote' : priceError || 'Market quote unavailable' : 'Current BTC/USD rate · live market data'}</em></div>
-                <div className="card mini-stat"><span>Latest block</span><strong>{tipHeight?.toLocaleString() ?? '—'}</strong><em>{tipHeight ? 'Bitcoin network height' : 'Awaiting network sync'}</em></div>
+                <div className="card mini-stat mini-stat-clickable" role="button" tabIndex={0} aria-label="Open on-chain balance details" onClick={() => setModal('balance-info')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModal('balance-info'); } }}><span>On-chain balance</span><strong>{selectedWallet?.balanceSats == null ? 'Not synced' : formatAmount(selectedWallet.balanceSats, displayUnit)}</strong><em>{syncing ? 'Checking the Bitcoin network' : syncError || (selectedWallet ? 'Confirmed balance' : 'No wallet selected')}</em><ChevronRight className="mini-stat-chevron" size={20} aria-hidden="true" /></div>
+                <div className="card mini-stat mini-stat-clickable" role="button" tabIndex={0} aria-label="Open Bitcoin price chart" onClick={() => setModal('price-chart')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModal('price-chart'); } }}><span>Bitcoin price</span><strong>{formatUsd(priceUsd)}</strong><em>{priceUsd == null ? priceLoading ? 'Loading live market quote' : priceError || 'Market quote unavailable' : 'Current BTC/USD rate · live market data'}</em><ChevronRight className="mini-stat-chevron" size={20} aria-hidden="true" /></div>
+                <div className="card mini-stat mini-stat-clickable" role="button" tabIndex={0} aria-label="Open latest block details" onClick={() => setModal('block-info')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModal('block-info'); } }}><span>Latest block</span><strong>{tipHeight?.toLocaleString() ?? '—'}</strong><em>{tipHeight ? 'Bitcoin network height' : 'Awaiting network sync'}</em><ChevronRight className="mini-stat-chevron" size={20} aria-hidden="true" /></div>
               </div>
               <div className="overview-grid">
                 <section className="card section-card">
@@ -1060,6 +1061,27 @@ function App() {
         <div className="alert-warning">Bitcoin transactions can’t be reversed. Check the recipient address before sending.</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><button className="button button-quiet" disabled={sending} onClick={() => { setModal(null); setSendPassword(''); }}>Edit transfer</button><button className="button button-primary" disabled={sending || !sendPassword} onClick={() => void signAndSend()}>{sending ? 'Signing & sending…' : 'Sign & send'} <ArrowUpRight /></button></div>
       </section></div>}
+      {modal === 'balance-info' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+        <section className="modal price-chart-modal" role="dialog" aria-modal="true" aria-labelledby="balance-info-title">
+          <div className="modal-header"><div><h2 id="balance-info-title">On-chain balance</h2><p>{selectedWallet ? selectedWallet.label : 'No wallet selected'}</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
+          {selectedWallet ? <div className="detail-sheet"><div className="detail-grid">
+            <div className="detail-wide"><span>Confirmed balance</span><strong>{formatAmount(selectedWallet.balanceSats, 'BTC')}</strong></div>
+            <div><span>Value in USD</span><strong>{formatUsd(walletUsd)}</strong></div>
+            <div><span>In sats</span><strong>{selectedWallet.balanceSats == null ? '—' : Math.round(selectedWallet.balanceSats).toLocaleString()}</strong></div>
+            <div><span>Pending</span><strong>{formatAmount(selectedWallet.pendingSats, 'BTC')}</strong></div>
+            <div><span>Transactions</span><strong>{transactions.length.toLocaleString()}</strong></div>
+            <div className="detail-wide"><span>Address</span><strong>{selectedWallet.address}</strong></div>
+            <div><span>Network</span><strong>{selectedWallet.network}</strong></div>
+            <div><span>Status</span><strong>{syncing ? 'Syncing…' : syncError ? 'Sync failed' : 'Up to date'}</strong></div>
+          </div></div> : <p className="price-chart-msg">Create or import a wallet to see its balance.</p>}
+        </section>
+      </div>}
+      {modal === 'block-info' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
+        <section className="modal price-chart-modal" role="dialog" aria-modal="true" aria-labelledby="block-info-title">
+          <div className="modal-header"><div><h2 id="block-info-title">Latest block {tipHeight ? `#${tipHeight.toLocaleString()}` : ''}</h2><p>Live Bitcoin network activity and fees.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>
+          <LatestBlocks network={selectedWallet?.network ?? 'bitcoin'} fees={feeEstimates} />
+        </section>
+      </div>}
       {modal === 'price-chart' && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
         <section className="modal price-chart-modal" role="dialog" aria-modal="true" aria-labelledby="price-chart-title">
           <div className="modal-header"><div><h2 id="price-chart-title">Bitcoin price</h2><p>Tap or drag on the chart to see the price at any time.</p></div><button className="icon-button" onClick={() => setModal(null)} aria-label="Close dialog"><X /></button></div>

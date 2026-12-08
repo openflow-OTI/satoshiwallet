@@ -21,6 +21,7 @@ import { Route as ApiBitcoinPriceChartRouteImport } from './routes/api/bitcoin/p
 import { Route as ApiBitcoinPricesRouteImport } from './routes/api/bitcoin/prices'
 import { Route as ApiBitcoinNetworkTxRouteImport } from './routes/api/bitcoin/$network/tx'
 import { Route as ApiBitcoinNetworkAddressAddressRouteImport } from './routes/api/bitcoin/$network/address/$address'
+import { Route as ApiBitcoinNetworkBlocksIndexRouteImport } from './routes/api/bitcoin/$network/blocks/index'
 import { Route as ApiBitcoinNetworkAddressAddressTxsRouteImport } from './routes/api/bitcoin/$network/address/$address/txs'
 import { Route as ApiBitcoinNetworkAddressAddressUtxoRouteImport } from './routes/api/bitcoin/$network/address/$address/utxo'
 import { Route as ApiBitcoinNetworkBlocksTipHeightRouteImport } from './routes/api/bitcoin/$network/blocks/tip/height'
@@ -89,6 +90,12 @@ const ApiBitcoinNetworkAddressAddressRoute =
     path: '/api/bitcoin/$network/address/$address',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiBitcoinNetworkBlocksIndexRoute =
+  ApiBitcoinNetworkBlocksIndexRouteImport.update({
+    id: '/api/bitcoin/$network/blocks/',
+    path: '/api/bitcoin/$network/blocks/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiBitcoinNetworkAddressAddressTxsRoute =
   ApiBitcoinNetworkAddressAddressTxsRouteImport.update({
     id: '/txs',
@@ -133,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
+  '/api/bitcoin/$network/blocks/': typeof ApiBitcoinNetworkBlocksIndexRoute
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
   '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
@@ -152,6 +160,7 @@ export interface FileRoutesByTo {
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
+  '/api/bitcoin/$network/blocks': typeof ApiBitcoinNetworkBlocksIndexRoute
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
   '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
@@ -172,6 +181,7 @@ export interface FileRoutesById {
   '/api/bitcoin/prices': typeof ApiBitcoinPricesRoute
   '/api/bitcoin/$network/tx': typeof ApiBitcoinNetworkTxRoute
   '/api/bitcoin/$network/address/$address': typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
+  '/api/bitcoin/$network/blocks/': typeof ApiBitcoinNetworkBlocksIndexRoute
   '/api/bitcoin/$network/address/$address/txs': typeof ApiBitcoinNetworkAddressAddressTxsRouteWithChildren
   '/api/bitcoin/$network/address/$address/utxo': typeof ApiBitcoinNetworkAddressAddressUtxoRoute
   '/api/bitcoin/$network/blocks/tip/height': typeof ApiBitcoinNetworkBlocksTipHeightRoute
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
+    | '/api/bitcoin/$network/blocks/'
     | '/api/bitcoin/$network/address/$address/txs'
     | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
+    | '/api/bitcoin/$network/blocks'
     | '/api/bitcoin/$network/address/$address/txs'
     | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
@@ -231,6 +243,7 @@ export interface FileRouteTypes {
     | '/api/bitcoin/prices'
     | '/api/bitcoin/$network/tx'
     | '/api/bitcoin/$network/address/$address'
+    | '/api/bitcoin/$network/blocks/'
     | '/api/bitcoin/$network/address/$address/txs'
     | '/api/bitcoin/$network/address/$address/utxo'
     | '/api/bitcoin/$network/blocks/tip/height'
@@ -251,6 +264,7 @@ export interface RootRouteChildren {
   ApiBitcoinPricesRoute: typeof ApiBitcoinPricesRoute
   ApiBitcoinNetworkTxRoute: typeof ApiBitcoinNetworkTxRoute
   ApiBitcoinNetworkAddressAddressRoute: typeof ApiBitcoinNetworkAddressAddressRouteWithChildren
+  ApiBitcoinNetworkBlocksIndexRoute: typeof ApiBitcoinNetworkBlocksIndexRoute
   ApiBitcoinNetworkBlocksTipHeightRoute: typeof ApiBitcoinNetworkBlocksTipHeightRoute
   ApiBitcoinNetworkV1FeesRecommendedRoute: typeof ApiBitcoinNetworkV1FeesRecommendedRoute
 }
@@ -341,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBitcoinNetworkAddressAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/bitcoin/$network/blocks/': {
+      id: '/api/bitcoin/$network/blocks/'
+      path: '/api/bitcoin/$network/blocks'
+      fullPath: '/api/bitcoin/$network/blocks/'
+      preLoaderRoute: typeof ApiBitcoinNetworkBlocksIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/bitcoin/$network/address/$address/txs': {
       id: '/api/bitcoin/$network/address/$address/txs'
       path: '/txs'
@@ -426,6 +447,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBitcoinNetworkTxRoute: ApiBitcoinNetworkTxRoute,
   ApiBitcoinNetworkAddressAddressRoute:
     ApiBitcoinNetworkAddressAddressRouteWithChildren,
+  ApiBitcoinNetworkBlocksIndexRoute: ApiBitcoinNetworkBlocksIndexRoute,
   ApiBitcoinNetworkBlocksTipHeightRoute: ApiBitcoinNetworkBlocksTipHeightRoute,
   ApiBitcoinNetworkV1FeesRecommendedRoute:
     ApiBitcoinNetworkV1FeesRecommendedRoute,

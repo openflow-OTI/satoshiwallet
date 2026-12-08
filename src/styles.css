@@ -1120,3 +1120,18 @@ input, textarea, [contenteditable="true"] {
 .price-chart-tabs { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px; }
 .price-chart-tabs button { padding:10px 0;border-radius:10px;border:1px solid #2b342b;background:transparent;color:#a9b5a8;font-weight:600;font-size:14px;cursor:pointer; }
 .price-chart-tabs button.active { background:#3ddc84;border-color:#3ddc84;color:#06210f; }
+
+/* Tappable overview cards + detail sheets */
+.mini-stat-clickable { position:relative;padding-right:44px; }
+.mini-stat-chevron { position:absolute;right:16px;top:50%;transform:translateY(-50%);color:#7f8b7f; }
+.detail-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px; }
+.detail-grid > div { border:1px solid #2b342b;border-radius:12px;padding:12px 14px;min-width:0; }
+.detail-grid span { display:block;color:#8a968a;font-size:13px;margin-bottom:6px; }
+.detail-grid strong { display:block;color:#eef5ec;font:500 16px var(--app-font-mono);overflow-wrap:anywhere; }
+.detail-grid .detail-wide { grid-column:1 / -1; }
+.detail-title { font-size:16px;margin:20px 0 10px;color:#dbe4d9; }
+.detail-list { display:grid;gap:8px; }
+.detail-row { display:flex;justify-content:space-between;gap:12px;border:1px solid #2b342b;border-radius:12px;padding:12px 14px;color:inherit;text-decoration:none; }
+.detail-row strong { display:block;color:#eef5ec;font:500 15px var(--app-font-mono); }
+.detail-row em { display:block;color:#8a968a;font-size:13px;font-style:normal;margin-top:3px; }
+.detail-right { text-align:right; }
