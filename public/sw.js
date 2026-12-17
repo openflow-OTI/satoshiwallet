@@ -4,8 +4,7 @@ const appShellUrl = new URL('./', scopeUrl).href;
 const appShellAssets = [
   appShellUrl,
   new URL('manifest.webmanifest', scopeUrl).href,
-  new URL('favicon.png', scopeUrl).href,
-  new URL('brand-logo.png', scopeUrl).href,
+  new URL('favicon.svg', scopeUrl).href,
   new URL('apple-touch-icon.png', scopeUrl).href,
   new URL('pwa-192.png', scopeUrl).href,
   new URL('pwa-512.png', scopeUrl).href,

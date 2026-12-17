@@ -805,7 +805,7 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="side-rail" aria-label="Primary navigation">
-        <Link href="/" className="brand"><span className="brand-mark"><img src="/brand-logo.png" alt="" /></span><span>Satoshi<span style={{ color: '#79d992' }}>.</span></span></Link>
+        <Link href="/" className="brand"><span className="brand-mark"><Bitcoin /></span><span>Satoshi<span style={{ color: '#79d992' }}>.</span></span></Link>
         <div className="rail-caption">Wallet</div>
         <nav className="nav-list">
           {navItems.map(({ href, label, icon: Icon }) => (
@@ -831,7 +831,7 @@ function App() {
           <Switch>
             <Route path="/">
               <div className="overview-heading">
-                <span className="overview-bitcoin-mark" aria-hidden="true"><img src="/brand-logo.png" alt="" /></span>
+                <span className="overview-bitcoin-mark" aria-hidden="true"><Bitcoin /></span>
                 <PageTitle eyebrow="Bitcoin wallet" title="Overview" description="" />
               </div>
               <div className="overview-actions" aria-label="Bitcoin wallet actions">
@@ -1091,7 +1091,7 @@ function App() {
       {modal === 'receipt' && receiptTx && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
         <section className="modal doc-modal print-area" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
           <div className="doc-head">
-            <span className="brand"><span className="brand-mark"><img src="/brand-logo.png" alt="" /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
+            <span className="brand"><span className="brand-mark"><Bitcoin /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
             <button className="icon-button no-print" onClick={() => setModal(null)} aria-label="Close receipt"><X /></button>
           </div>
           <div className="doc-hero">
@@ -1132,7 +1132,7 @@ function App() {
         return <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null); }}>
           <section className="modal doc-modal statement-modal print-area" role="dialog" aria-modal="true" aria-labelledby="statement-title">
             <div className="doc-head">
-              <span className="brand"><span className="brand-mark"><img src="/brand-logo.png" alt="" /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
+              <span className="brand"><span className="brand-mark"><Bitcoin /></span><span>Satoshi<span style={{ color: '#00e5a0' }}>.</span></span></span>
               <button className="icon-button no-print" onClick={() => setModal(null)} aria-label="Close statement"><X /></button>
             </div>
             <div className="statement-title"><span className="eyebrow">Wallet statement</span><h2 id="statement-title">{selectedWallet.label}</h2><p>{selectedWallet.address}</p><p>{times.length ? `${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.min(...times))} – ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(Math.max(...times))}` : 'Pending transactions only'} · {transactions.length} transactions</p></div>
