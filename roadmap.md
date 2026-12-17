@@ -20,3 +20,7 @@
 - [ ] Speed up a stuck transaction (fee bump)
 
 - [x] 4-digit code replaces the password; code screen first on every open
+
+## Current request
+- [x] Enlarge the B only in the phone home-screen and opening-screen icons
+- [ ] Reopen one import for each owner address (waiting for permission to resume paused Lovable Cloud)
