@@ -23,4 +23,4 @@
 
 ## Current request
 - [x] Enlarge the B only in the phone home-screen and opening-screen icons
-- [ ] Reopen one import for each owner address (waiting for permission to resume paused Lovable Cloud)
+- [ ] Reopen one import for each owner address (Cloud resume approved; checking readiness before reset)
