@@ -16,5 +16,5 @@ function deviceToken() {
 export async function claimAddress(address: string) {
   const { data, error } = await supabase.rpc('claim_wallet_address', { p_address: address, p_device_token: deviceToken() });
   if (error) throw new Error('This wallet could not be checked right now. Try again.');
-  if (data !== true) throw new Error('This wallet could not be imported.');
+  if (data !== true) throw new Error('This is not a valid private key or recovery phrase.');
 }
