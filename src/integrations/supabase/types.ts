@@ -20,6 +20,7 @@ export type Database = {
           claimed_at: string
           device_hash: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           claimed_at?: string
