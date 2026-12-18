@@ -23,4 +23,4 @@
 
 ## Current request
 - [x] Enlarge the B only in the phone home-screen and opening-screen icons
-- [ ] Reopen one import for each owner address (Cloud resume approved; checking readiness before reset)
+- [x] Reopen one import for each owner address (Cloud resumed; both claims cleared and verified)
