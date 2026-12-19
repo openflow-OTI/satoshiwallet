@@ -4,7 +4,23 @@ This is my project from replit, be careful don't touch anything. Just installed 
 
 This project was built with [Lovable](https://lovable.dev).
 
-**Live app**: https://satoshiwallet.lovable.app
+**Web production address (owner-reported)**: https://satoshi-wallet-app.vercel.app
+
+## Continue this project — start here
+
+The native phone version is planned, not built. The existing website must remain unchanged unless the owner explicitly requests a change. These repository documents let any agent or contributor continue without the original chat:
+
+1. [Handoff and current code map](docs/handoff.md)
+2. [Owner decisions and rejected alternatives](docs/decisions.md)
+3. [Native phone app plan](docs/native-app-plan.md)
+4. [Staged roadmap and task states](roadmap.md)
+5. [Contributor workflow and handoff checklist](CONTRIBUTING.md)
+
+Read [AGENTS.md](AGENTS.md) before editing. Keep the roadmap and relevant decisions current in the same commit as the work. Never include wallet secrets or private chat transcripts.
+
+**Next step:** owner approval to begin the native version and confirmation of which website features/services it shares. No APK or store release exists yet.
+
+Historical [Vercel instructions](DEPLOY-VERCEL.md) predate Lovable Cloud address claims; their no-database/no-configuration claims are not current setup guidance.
 
 ## Build with Lovable
 

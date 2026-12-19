@@ -41,3 +41,7 @@ use the editor.
 - Transaction USD values use the BTC price at the transaction's block time (`/api/bitcoin/historical-price`, cached per txid in localStorage `satoshi-tx-prices`); pending transactions use the live price. Why: history values must not move with the market.
 - The USD display-unit option changes only the main Overview balance to the selected wallet's live fiat value; other Bitcoin amounts and historical USD calculations remain unchanged. Why: keep a dashboard presentation preference separate from transaction valuation and sending.
 - Address-only imports are claimed once via the `claim_wallet_address` database function (Lovable Cloud, called from `src/lib/address-claims.ts` with a random per-device token in localStorage `satoshi-device-token`); after the first import nobody, not even the claiming device, can import them again. Why: the owner wants those two wallets usable only by him.
+
+## Continuity documentation
+
+- Before work, read `docs/handoff.md`, `docs/decisions.md`, `docs/native-app-plan.md` and `roadmap.md`; follow `CONTRIBUTING.md`. Update task states/evidence and any changed requirements in the same commit as the related work. Why: contributors must continue safely without the original agent or chat.
